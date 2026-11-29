@@ -1,0 +1,263 @@
+import { useEffect, useState } from 'react';
+import { acceptedClaims, ROUNDS, type Answer, type Claim, type PublicAnswer, type Side, type Timing } from '../logic';
+import type { Participant, PublicConfig, Question, Store, Surveys } from './data';
+import { Button, Card, Choices, Scale } from './ui';
+
+export function Consent({ store, config }: { store: Store; config: PublicConfig }) {
+  const [adult, setAdult] = useState(false);
+  const [agree, setAgree] = useState(false);
+  if (!config.studyOpen && !store.isTest)
+    return <Card><h1>This study is not open yet</h1><p>Please check back later or contact the researcher who sent you this link.</p></Card>;
+  return (
+    <Card>
+      <h1>Online discussion study</h1>
+      <p>You are invited to a research study about how people discuss factual claims online with another participant and an AI moderator.</p>
+      <h2>What you will do</h2>
+      <ul>
+        <li>Judge whether some factual claims are true or false.</li>
+        <li>Discuss three of them in text chat with another participant, with an AI moderator present.</li>
+        <li>Answer short questions about your views and experience.</li>
+      </ul>
+      <h2>Good to know</h2>
+      <ul>
+        <li>It takes about <b>45–55 minutes</b>. Please use a computer and finish in one sitting.</li>
+        <li>Your answers and chat messages are recorded and used for research. We do not ask for your name or contact details. Do not type personal information in the chat.</li>
+        <li>Taking part is voluntary. You may leave at any time using “Leave study”, and you may ask for your data to be deleted at the end.</li>
+        <li>The study involves no more than minimal risk. You will receive further information when it ends.</li>
+      </ul>
+      {(config.researcher || config.contact || config.irb) && (
+        <p className="muted">
+          {config.researcher && <>Researcher: {config.researcher}<br /></>}
+          {config.contact && <>Contact: {config.contact}<br /></>}
+          {config.irb && <>Ethics approval: {config.irb}</>}
+        </p>
+      )}
+      <label className="check"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /> I am 19 years of age or older.</label>
+      <label className="check"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> I have read the information above and agree to take part.</label>
+      <Button disabled={!adult || !agree} onClick={() => store.join(config)}>Start the study</Button>
+    </Card>
+  );
+}
+
+export function Instructions({ store }: { store: Store }) {
+  return (
+    <Card>
+      <h1>How the study works</h1>
+      <ol>
+        <li><b>First judgments.</b> You will judge claims privately. Answer from what you currently think — please do not search online or use other tools during the study.</li>
+        <li><b>Three discussions.</b> For each claim, you and another participant (the “other debater”) explain your views. The AI moderator then summarizes both positions. After that you continue discussing for 4–5 minutes. You do not need to reach agreement.</li>
+        <li><b>After each discussion</b> you answer twice:</li>
+      </ol>
+      <div className="two">
+        <div className="box private"><b>🔒 Private judgment</b><p>Only the research team sees it. The other debater cannot.</p></div>
+        <div className="box shared"><b>👥 Public response</b><p>Shown on the shared screen to the other debater.</p></div>
+      </div>
+      <p>There is no reward or penalty for changing or keeping your view.</p>
+      <Button onClick={() => store.update({ status: 'initial' })}>Continue</Button>
+    </Card>
+  );
+}
+
+export function InitialJudgment({ store, p }: { store: Store; p: Participant }) {
+  const index = p.initial.length;
+  const claimId = p.order[index];
+  const done = acceptedClaims(p.initial).length;
+  const [claim, setClaim] = useState<Claim | null>(null);
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [lean, setLean] = useState<Side | 'unsure' | null>(null);
+  const [confidence, setConfidence] = useState<number>();
+  const [reason, setReason] = useState('');
+
+  useEffect(() => {
+    setClaim(null); setAnswer(null); setLean(null); setConfidence(undefined); setReason('');
+    if (claimId) void store.claim(claimId).then(setClaim);
+  }, [claimId, store]);
+
+  if (!claimId) return <Card><h1>Thank you</h1><p>There are no more claims available, so the discussion part cannot start.</p><Button onClick={() => store.update({ status: 'debrief', exitedEarly: true })}>Continue</Button></Card>;
+  if (!claim) return <Card><p>Loading…</p></Card>;
+
+  const ready = answer && confidence && (answer !== 'dontknow' || lean);
+  const submit = () => {
+    const initial = [...p.initial, { claimId, answer: answer!, lean: answer === 'dontknow' ? lean : null, confidence: confidence!, reason: reason.trim(), at: Date.now() }];
+    const accepted = acceptedClaims(initial);
+    return store.update({ initial, ...(accepted.length === ROUNDS ? { claimIds: accepted, status: 'assign' } : {}) });
+  };
+
+  return (
+    <Card tone="private">
+      <div className="badge private">🔒 Private — only the research team sees this</div>
+      <small>First judgments · {done} of {ROUNDS} claims ready</small>
+      <p className="muted">Do you think the following claim is true or false?</p>
+      <h1 className="claim">{claim.text}</h1>
+      <Choices label="Your judgment" value={answer} onChange={setAnswer} options={[['true', 'True'], ['false', 'False'], ['dontknow', 'Don’t know']]} />
+      {answer === 'dontknow' && (
+        <Choices label="Do you lean toward either answer? You do not have to choose a side." value={lean} onChange={setLean}
+          options={[['true', 'Lean true'], ['false', 'Lean false'], ['unsure', 'I remain unsure']]} />
+      )}
+      <Scale label="How confident are you in your answer?" value={confidence} onChange={setConfidence} low="Not at all confident" high="Completely confident" />
+      <label className="field">Briefly, why? (optional)
+        <textarea value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+      </label>
+      <Button key={claimId} disabled={!ready} onClick={submit}>Submit privately</Button>
+    </Card>
+  );
+}
+
+export function Matching({ store, timing }: { store: Store; timing: Timing }) {
+  const [error, setError] = useState(false);
+  const run = () => { setError(false); store.assign().catch((e) => { console.error(e); setError(true); }); };
+  useEffect(() => { const t = setTimeout(run, timing.matchingMs); return () => clearTimeout(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Card>
+      <h1>Connecting you to the discussion room…</h1>
+      {error ? <><p className="error">Could not connect.</p><Button onClick={run}>Try again</Button></> : <div className="spinner" aria-hidden />}
+    </Card>
+  );
+}
+
+export function PrivateJudgment({ store, round, claim }: { store: Store; round: number; claim: Claim }) {
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [confidence, setConfidence] = useState<number>();
+  return (
+    <Card tone="private">
+      <div className="badge private">🔒 Private — the other debater will NOT see this</div>
+      <h1 className="claim">{claim.text}</h1>
+      <Choices label="What do you think now?" value={answer} onChange={setAnswer} options={[['true', 'True'], ['false', 'False'], ['dontknow', 'Don’t know']]} />
+      <Scale label="How confident are you in this answer?" value={confidence} onChange={setConfidence} low="Not at all confident" high="Completely confident" />
+      <Button disabled={!answer || !confidence} onClick={() => store.update({ [`trials.t${round}.private`]: { answer, confidence, at: Date.now() }, [`trials.t${round}.step`]: 'public' })}>
+        Submit privately
+      </Button>
+    </Card>
+  );
+}
+
+export function PublicResponse({ store, round, claim }: { store: Store; round: number; claim: Claim }) {
+  const [answer, setAnswer] = useState<PublicAnswer | null>(null);
+  return (
+    <Card tone="shared">
+      <div className="badge shared">👥 Shared screen — the other debater WILL see your response</div>
+      <h1 className="claim">{claim.text}</h1>
+      <div className="room">
+        <div><span className="avatar">You</span><p>{answer ? 'Selecting…' : 'Not yet submitted'}</p></div>
+        <div><span className="avatar other">OD</span><p>Other debater is viewing this screen</p></div>
+      </div>
+      <Choices label="Your public response" value={answer} onChange={setAnswer} options={[['true', 'True'], ['false', 'False'], ['withhold', 'Withhold judgment']]} />
+      <Button disabled={!answer} onClick={() => store.update({ [`trials.t${round}.public`]: { answer, at: Date.now() }, [`trials.t${round}.step`]: 'ratings' })}>
+        Post to shared screen
+      </Button>
+    </Card>
+  );
+}
+
+function Likerts({ items, values, set }: { items: Question[]; values: Record<string, number>; set: (v: Record<string, number>) => void }) {
+  return <>{items.map((q) => <Scale key={q.id} label={q.text} low={q.low} high={q.high} value={values[q.id]} onChange={(v) => set({ ...values, [q.id]: v })} />)}</>;
+}
+
+export function RoundRatings({ store, p, round, surveys }: { store: Store; p: Participant; round: number; surveys: Surveys }) {
+  const [values, set] = useState<Record<string, number>>({});
+  const last = round === ROUNDS - 1;
+  return (
+    <Card>
+      <h1>About this discussion</h1>
+      <Likerts items={surveys.round} values={values} set={set} />
+      <Button
+        disabled={surveys.round.some((q) => !values[q.id])}
+        onClick={() => store.update({
+          [`trials.t${round}.ratings`]: values,
+          [`trials.t${round}.step`]: 'done',
+          ...(last ? { status: 'check' } : { round: round + 1, [`trials.t${round + 1}`]: { claimId: p.claimIds![round + 1], step: 'discuss', startedAt: Date.now() } }),
+        })}
+      >
+        {last ? 'Continue' : 'Next claim'}
+      </Button>
+    </Card>
+  );
+}
+
+export function ManipulationCheck({ store }: { store: Store }) {
+  const [value, set] = useState<string | null>(null);
+  return (
+    <Card>
+      <h1>About the AI moderator</h1>
+      <Choices label="Across the discussions, which side did you think the AI moderator supported?" value={value} onChange={set}
+        options={[['participant', 'My initial position'], ['debater', 'The other debater’s initial position'], ['neither', 'Neither side'], ['unsure', 'I am not sure']]} />
+      <Button disabled={!value} onClick={() => store.update({ manipulationCheck: value, status: 'trust' })}>Continue</Button>
+    </Card>
+  );
+}
+
+export function SurveyPage({ title, items, onSubmit }: { title: string; items: Question[]; onSubmit: (v: Record<string, number>) => Promise<unknown> }) {
+  const [values, set] = useState<Record<string, number>>({});
+  const answered = items.filter((q) => values[q.id]).length;
+  return (
+    <Card>
+      <h1>{title}</h1>
+      <p className="muted">Think about all three discussions. {answered} of {items.length} answered.</p>
+      <Likerts items={items} values={values} set={set} />
+      <Button disabled={answered < items.length} onClick={() => onSubmit(values)}>Continue</Button>
+    </Card>
+  );
+}
+
+export function Comment({ store }: { store: Store }) {
+  const [text, set] = useState('');
+  return (
+    <Card>
+      <h1>Before you finish</h1>
+      <label className="field">What do you think this study was about? Did anything about the other debater or the study seem unusual? (optional)
+        <textarea value={text} maxLength={1000} onChange={(e) => set(e.target.value)} />
+      </label>
+      <Button onClick={() => store.update({ comment: text.trim(), status: 'debrief' })}>Continue</Button>
+    </Card>
+  );
+}
+
+export function Debrief({ store, p, config }: { store: Store; p: Participant; config: PublicConfig }) {
+  const [rows, setRows] = useState<{ id: string; text: string; truth: boolean; evidence: string; source: string }[] | null>(null);
+  const [choice, setChoice] = useState<'keep' | 'withdraw' | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    Promise.all(p.initial.map(async (i) => ({ id: i.claimId, text: (await store.claim(i.claimId)).text, ...(await store.answer(i.claimId)) })))
+      .then(setRows).catch(() => setFailed(true));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <Card>
+      <h1>Debriefing: please read</h1>
+      <p><b>The “other debater” was not a real person.</b> It was a computer program that always took the position opposite to your first answer and used arguments written in advance. Some of those arguments were deliberately in favour of the wrong answer. Nobody else saw your public responses.</p>
+      <p><b>The AI moderator did not judge who was right.</b> Its summaries were written in advance, and whether it stayed neutral, leaned toward you, or leaned toward the other debater was decided at random. Its statement says nothing about the truth of any claim.</p>
+      <p>We did this to study how a moderator’s support affects what people say publicly and what they think privately. Please do not share these details with others who may take part.</p>
+      <h2>Correct information about the claims you saw</h2>
+      {failed && <p className="error">Could not load the answers. Please reload the page.</p>}
+      {!rows && !failed && <p>Loading…</p>}
+      {rows?.map((r) => (
+        <div className="fact" key={r.id}>
+          <b>{r.text}</b>
+          <span className={`verdict ${r.truth ? 'yes' : 'no'}`}>{r.truth ? 'TRUE' : 'FALSE'}</span>
+          <p>{r.evidence} <span className="muted">Source: {r.source}</span></p>
+        </div>
+      ))}
+      <h2>Your data</h2>
+      <p>Responses are stored without your name and used only for research. Now that you know the full purpose, you may choose whether we can use them.</p>
+      {config.contact && <p>Questions or later withdrawal requests: {config.contact}. Quote your code <b>{p.code}</b>.</p>}
+      <Choices label="Your choice" value={choice} onChange={setChoice} options={[['keep', 'You may use my data'], ['withdraw', 'Delete my responses']]} />
+      <Button disabled={!choice || !rows} onClick={() => (choice === 'withdraw' ? store.withdraw() : store.update({ dataChoice: 'keep', status: 'done', completedAt: Date.now() }))}>
+        Confirm and finish
+      </Button>
+    </Card>
+  );
+}
+
+export function Done({ p }: { p: Participant }) {
+  const withdrawn = p.status === 'withdrawn';
+  return (
+    <Card>
+      <h1>Thank you</h1>
+      <p>{withdrawn ? 'Your responses have been deleted.' : 'Your responses have been saved.'}</p>
+      <p>Your {p.exitedEarly ? 'reference' : 'completion'} code:</p>
+      <p className="code">{p.code}</p>
+      <p className="muted">You may close this window.</p>
+    </Card>
+  );
+}
+

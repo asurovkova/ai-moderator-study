@@ -1,0 +1,62 @@
+// 공통 화면 부품
+import { useId, useState, type ReactNode } from 'react';
+
+export function Card({ children, wide, tone }: { children: ReactNode; wide?: boolean; tone?: 'private' | 'shared' }) {
+  return <section className={`card ${wide ? 'wide' : ''} ${tone ?? ''}`}>{children}</section>;
+}
+
+/** 중복 클릭을 막고, 저장 실패를 화면에 알려 주는 버튼 */
+export function Button({ onClick, disabled, children, secondary }: { onClick: () => unknown; disabled?: boolean; children: ReactNode; secondary?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className={secondary ? 'secondary' : ''}
+        disabled={disabled || busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(false);
+          try { await onClick(); } catch (e) { console.error(e); setError(true); } finally { setBusy(false); }
+        }}
+      >
+        {busy ? 'Saving…' : children}
+      </button>
+      {error && <p className="error" role="alert">Your response could not be saved. Check your connection and try again.</p>}
+    </>
+  );
+}
+
+export function Choices<T extends string>({ label, options, value, onChange }: { label: string; options: [T, string][]; value: T | null; onChange: (v: T) => void }) {
+  const name = useId();
+  return (
+    <fieldset className="choices">
+      <legend>{label}</legend>
+      {options.map(([v, text]) => (
+        <label key={v} className={value === v ? 'on' : ''}>
+          <input type="radio" name={name} checked={value === v} onChange={() => onChange(v)} />
+          {text}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+export function Scale({ label, value, onChange, low = 'Strongly disagree', high = 'Strongly agree' }: { label: string; value?: number; onChange: (v: number) => void; low?: string; high?: string }) {
+  const name = useId();
+  return (
+    <fieldset className="scale">
+      <legend>{label}</legend>
+      <div className="points">
+        {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+          <label key={n} className={value === n ? 'on' : ''}>
+            <input type="radio" name={name} checked={value === n} onChange={() => onChange(n)} />
+            {n}
+          </label>
+        ))}
+      </div>
+      <div className="anchors"><span>1 = {low}</span><span>7 = {high}</span></div>
+    </fieldset>
+  );
+}

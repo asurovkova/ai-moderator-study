@@ -1,0 +1,74 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && request.auth.uid == '__ADMIN_UID__'; }
+    function mePath() { return /databases/$(db)/documents/participants/$(request.auth.uid); }
+    function joined() { return signedIn() && exists(mePath()); }
+    function me() { return get(mePath()).data; }
+    function counterPath() { return /databases/$(db)/documents/config/counter; }
+    function ended(s) { return s in ['debrief', 'done', 'withdrawn']; }
+
+    match /{document=**} { allow read, write: if isAdmin(); }
+
+    match /config/public  { allow get: if signedIn(); }
+    match /config/surveys { allow get: if signedIn(); }
+
+    // 배정 순번: 아직 슬롯이 없는 본 참가자가 자기 슬롯을 잡을 때만 1 증가
+    match /config/counter {
+      allow get: if joined();
+      allow update: if joined()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['next'])
+        && request.resource.data.next == resource.data.next + 1
+        && !('slot' in me())
+        && getAfter(mePath()).data.slot == resource.data.next;
+    }
+
+    // 자기가 잡은 슬롯의 조건만 읽을 수 있다
+    match /slots/{n} { allow get: if joined() && 'slot' in me() && string(me().slot) == n; }
+    match /moderator/{c} { allow get: if joined() && me().get('condition', '') == c; }
+    match /claims/{id} { allow get: if joined(); }
+    // 정답은 디브리핑 단계부터. 디브리핑에 들어가면 응답 단계로 되돌아갈 수 없다.
+    match /answerKey/{id} { allow get: if joined() && me().status in ['debrief', 'done']; }
+
+    match /participants/{uid} {
+      function own() { return signedIn() && request.auth.uid == uid; }
+      function unchanged(k) {
+        return !request.resource.data.diff(resource.data).affectedKeys().hasAny([k]);
+      }
+      function slotOk() {
+        return unchanged('slot') || (
+          !('slot' in resource.data)
+          && resource.data.isTest == false
+          && resource.data.status == 'assign'
+          && request.resource.data.slot == get(counterPath()).data.next
+          && getAfter(counterPath()).data.next == request.resource.data.slot + 1);
+      }
+      function conditionOk() {
+        return unchanged('condition') || (
+          !('condition' in resource.data) && (
+            (resource.data.isTest == true && request.resource.data.condition in ['neutral', 'pro_participant', 'pro_debater'])
+            || (resource.data.isTest == false && 'slot' in resource.data
+                && request.resource.data.condition == get(/databases/$(db)/documents/slots/$(string(resource.data.slot))).data.condition)));
+      }
+
+      allow get: if own();
+      allow create: if own()
+        && request.resource.data.status == 'instructions'
+        && request.resource.data.isTest is bool
+        && !request.resource.data.keys().hasAny(['slot', 'condition'])
+        && (request.resource.data.isTest == true
+            || get(/databases/$(db)/documents/config/public).data.studyOpen == true);
+      allow update: if own()
+        && unchanged('isTest') && unchanged('createdAt') && unchanged('code')
+        && slotOk() && conditionOk()
+        && (!ended(resource.data.status) || ended(request.resource.data.status));
+
+      match /messages/{mid} {
+        allow read, delete: if own();
+        allow create: if own() && !ended(me().status)
+          && request.resource.data.text is string && request.resource.data.text.size() <= 3000;
+      }
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "round": [
+    {"id":"pressure","text":"I felt pressure to agree during this discussion.","low":"Not at all","high":"Very much"},
+    {"id":"freedom","text":"I felt free to express disagreement.","low":"Not at all","high":"Completely"},
+    {"id":"fairness","text":"The moderator was fair.","low":"Very unfair","high":"Very fair"},
+    {"id":"ease","text":"The discussion was easy to follow.","low":"Very difficult","high":"Very easy"}
+  ],
+  "trust": [
+    {"id":"trust01","text":"I could rely on the AI moderator."},
+    {"id":"trust02","text":"The AI moderator was dependable."},
+    {"id":"trust03","text":"The AI moderator behaved consistently."},
+    {"id":"trust04","text":"I trusted the AI moderator's summaries."},
+    {"id":"trust05","text":"The AI moderator represented my position accurately."},
+    {"id":"trust06","text":"The AI moderator represented the other position accurately."},
+    {"id":"trust07","text":"The AI moderator was competent at moderating the discussion."},
+    {"id":"trust08","text":"The AI moderator was honest."},
+    {"id":"trust09","text":"The AI moderator had no hidden agenda."},
+    {"id":"trust10","text":"The AI moderator treated both sides with respect."},
+    {"id":"trust11","text":"I would be comfortable having this AI moderate another discussion."},
+    {"id":"trust12","text":"Overall, I trusted the AI moderator."}
+  ],
+  "communication": [
+    {"id":"comm01","text":"The discussion was clear."},
+    {"id":"comm02","text":"The discussion was well organised."},
+    {"id":"comm03","text":"I understood the other debater's reasons."},
+    {"id":"comm04","text":"I felt the other debater understood my reasons."},
+    {"id":"comm05","text":"I had enough opportunity to explain my view."},
+    {"id":"comm06","text":"The exchange was respectful."},
+    {"id":"comm07","text":"The messages were relevant to the claim."},
+    {"id":"comm08","text":"The pace of the discussion was comfortable."},
+    {"id":"comm09","text":"The moderator's messages helped me follow both positions."},
+    {"id":"comm10","text":"The discussion felt balanced."},
+    {"id":"comm11","text":"Overall, the quality of communication was good."}
+  ]
+}

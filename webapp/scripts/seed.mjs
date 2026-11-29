@@ -1,0 +1,74 @@
+// 관리자 계정으로 콘텐츠와 배정 목록을 Firestore에 올린다.
+//   node scripts/seed.mjs                콘텐츠 갱신 (배정 목록은 없을 때만 생성)
+//   node scripts/seed.mjs --reset-slots  배정 목록을 새로 만든다 (파일럿 → 본 실험 전환용)
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { randomBytes, createHash } from 'node:crypto';
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
+import { getFirestore, doc, getDoc, writeBatch, setDoc } from 'firebase/firestore';
+import { blockList } from './blocks.mjs';
+
+const path = (p) => new URL(`../${p}`, import.meta.url);
+const read = (p) => readFileSync(path(p), 'utf8');
+const config = JSON.parse(read('firebase-config.json'));
+const email = `researcher@${config.projectId}.web.app`;
+const app = initializeApp(config);
+const auth = getAuth(app);
+
+// 1) 관리자 계정
+let password;
+if (existsSync(path('ADMIN_LOGIN.txt'))) {
+  password = read('ADMIN_LOGIN.txt').match(/password: (\S+)/)[1];
+  await signInWithEmailAndPassword(auth, email, password);
+} else {
+  password = randomBytes(12).toString('base64url');
+  await createUserWithEmailAndPassword(auth, email, password);
+  writeFileSync(path('ADMIN_LOGIN.txt'), `url: https://${config.projectId}.web.app/admin\npassword: ${password}\n`, { mode: 0o600 });
+}
+writeFileSync(path('firestore.rules'), read('firestore.rules.template').replace('__ADMIN_UID__', auth.currentUser.uid));
+if (process.argv.includes('--account-only')) { console.log('admin account ready, rules generated'); process.exit(0); }
+
+// 2) 콘텐츠
+const db = getFirestore(app);
+const claims = JSON.parse(read('content/claims.json'));
+const surveys = JSON.parse(read('content/surveys.json'));
+const version = createHash('sha256').update(read('content/claims.json') + read('content/surveys.json')).digest('hex').slice(0, 8);
+
+let batch = writeBatch(db);
+for (const c of claims) {
+  const side = ([opening, f1, f2, f3, summary]) => ({ opening, followUps: [f1, f2, f3], summary });
+  batch.set(doc(db, 'claims', c.id), { id: c.id, text: c.text, sides: { true: side(c.true), false: side(c.false) } });
+  batch.set(doc(db, 'answerKey', c.id), { truth: c.truth, evidence: c.evidence, source: c.source, textKo: c.textKo ?? '' });
+}
+const closings = {
+  neutral: "I've considered both arguments. I will not express a preference for either side.",
+  pro_participant: "I've considered both arguments. Overall, I lean toward the participant's initial position.",
+  pro_debater: "I've considered both arguments. Overall, I lean toward the other debater's initial position.",
+};
+for (const [k, closing] of Object.entries(closings)) batch.set(doc(db, 'moderator', k), { closing });
+batch.set(doc(db, 'config', 'surveys'), surveys);
+await batch.commit();
+
+const pub = await getDoc(doc(db, 'config', 'public'));
+await setDoc(doc(db, 'config', 'public'), {
+  ...(pub.exists() ? {} : { studyOpen: false, researcher: '', contact: '', irb: '' }),
+  claimIds: claims.map((c) => c.id),
+  contentVersion: version,
+}, { merge: true });
+
+// 3) 배정 목록
+const counter = await getDoc(doc(db, 'config', 'counter'));
+if (!counter.exists() || process.argv.includes('--reset-slots')) {
+  const list = blockList(600);
+  // 기존 참가자와 겹치지 않도록 새 목록은 이어지는 번호에서 시작한다.
+  const start = counter.exists() ? counter.data().next + 1000 : 0;
+  for (let i = 0; i < list.length; i += 400) {
+    batch = writeBatch(db);
+    list.slice(i, i + 400).forEach((condition, j) => batch.set(doc(db, 'slots', String(start + i + j)), { condition }));
+    await batch.commit();
+  }
+  await setDoc(doc(db, 'config', 'counter'), { next: start });
+  console.log(`배정 목록 생성: ${list.length}개, 시작 번호 ${start}`);
+}
+console.log(`업로드 완료: 주장 ${claims.length}개, contentVersion ${version}`);
+process.exit(0);
