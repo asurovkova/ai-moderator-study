@@ -32,7 +32,7 @@ if (process.argv.includes('--account-only')) { console.log('admin account ready,
 const db = getFirestore(app);
 const claims = JSON.parse(read('content/claims.json'));
 const surveys = JSON.parse(read('content/surveys.json'));
-const version = createHash('sha256').update(read('content/claims.json') + read('content/surveys.json')).digest('hex').slice(0, 8);
+const version = createHash('sha256').update(read('content/claims.json') + read('content/surveys.json') + read('content/moderator.json') + read('src/logic.ts')).digest('hex').slice(0, 8);
 
 let batch = writeBatch(db);
 for (const c of claims) {
@@ -40,11 +40,7 @@ for (const c of claims) {
   batch.set(doc(db, 'claims', c.id), { id: c.id, text: c.text, sides: { true: side(c.true), false: side(c.false) } });
   batch.set(doc(db, 'answerKey', c.id), { truth: c.truth, evidence: c.evidence, source: c.source, textKo: c.textKo ?? '' });
 }
-const closings = {
-  neutral: "I've considered both arguments. I will not express a preference for either side.",
-  pro_participant: "I've considered both arguments. Overall, I lean toward the participant's initial position.",
-  pro_debater: "I've considered both arguments. Overall, I lean toward the other debater's initial position.",
-};
+const closings = JSON.parse(read('content/moderator.json'));
 for (const [k, closing] of Object.entries(closings)) batch.set(doc(db, 'moderator', k), { closing });
 batch.set(doc(db, 'config', 'surveys'), surveys);
 await batch.commit();

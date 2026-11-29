@@ -16,7 +16,14 @@ export interface Initial {
 }
 export interface SideScript { opening: string; followUps: string[]; summary: string }
 export interface Claim { id: string; text: string; sides: Record<Side, SideScript> }
-export interface Msg { trial: number; seq: number; sender: Sender; text: string; clientAt: number }
+export interface Msg {
+  trial: number; seq: number; sender: Sender; text: string; clientAt: number;
+  /** 자동 발화에서 순서대로 재생할 녹음 문장 */
+  say?: string[];
+  /** 참가자 발화 방식 */
+  mode?: 'voice' | 'text';
+}
+export const VOICES = { debater: 'af_heart', moderator: 'bm_george' } as const;
 
 export const ROUNDS = 3;
 
@@ -40,13 +47,15 @@ export function shuffle<T>(xs: T[], rand: () => number = Math.random): T[] {
   return a;
 }
 
-const ACKS = ['I see why you might think that, but ', 'That is a fair point, but ', 'I understand, although '];
-const GENERIC = [
-  'I hear you, but I still see it the way I did at the start.',
+const ACKS = ['Hmm, I see why you might think that, but ', "Yeah, that's a fair point, but ", 'Okay, I get that, although '];
+export const GENERIC = [
+  'Mm, I hear you, but I still see it the way I did at the start.',
   'I have thought about what you said, and I am keeping my position for the reasons I gave.',
   'I understand your view. For me, my earlier reasons still apply.',
   'Okay. I do not have much to add beyond what I have already said.',
 ];
+
+export const opening = (script: SideScript, side: Side) => `Okay, so I think this one is ${side}. ${script.opening}`;
 
 /** n번째(0부터) 후속 발화. 모든 조건에서 동일하다. */
 export function followUp(script: SideScript, n: number): string {
@@ -64,6 +73,19 @@ export function moderatorMessage(claim: Claim, participant: Side, closing: strin
   ].join('\n\n');
 }
 
+/** 중재자 메시지를 녹음 단위로 나눈 것. 화면 문구와 같은 내용이다. */
+export function moderatorSay(claim: Claim, participant: Side, closing: string): string[] {
+  const debater = opposite(participant);
+  return [
+    'Here is a summary of both positions.',
+    `The participant, that is you, answered ${participant}.`,
+    claim.sides[participant].summary,
+    `The other debater answered ${debater}.`,
+    claim.sides[debater].summary,
+    closing,
+  ];
+}
+
 /** 대화 기록을 보고 다음에 나올 자동 발화를 정한다. */
 export function nextBot(msgs: Msg[]): 'debaterOpening' | 'moderator' | 'debaterFollowUp' | null {
   const last = msgs[msgs.length - 1];
@@ -77,11 +99,20 @@ export function nextBot(msgs: Msg[]): 'debaterOpening' | 'moderator' | 'debaterF
 export function followUpIndex(msgs: Msg[]): number {
   return Math.max(0, msgs.filter((m) => m.sender === 'debater').length - 1);
 }
-export const typingDelay = (text: string) => Math.min(12000, 2000 + text.length * 35);
+/** 사람이 듣고 생각한 뒤 말을 시작하기까지의 시간. 참가자 발언이 길수록 조금 더 걸리고 매번 다르다. 조건과 무관하다. */
+export function thinkDelay(heard: string, first: boolean, rand: () => number = Math.random): number {
+  const words = heard.trim().split(/\s+/).length;
+  return Math.round(3500 + Math.min(words * 90, 4000) + rand() * 3500 + (first ? 2500 : 0));
+}
+export const between = ([min, max]: [number, number], rand: () => number = Math.random) => Math.round(min + rand() * (max - min));
 
-export interface Timing { followMinMs: number; followMaxMs: number; moderatorMs: number; speed: number; matchingMs: number }
-export const REAL_TIMING: Timing = { followMinMs: 240_000, followMaxMs: 300_000, moderatorMs: 5000, speed: 1, matchingMs: 6000 };
-export const FAST_TIMING: Timing = { followMinMs: 5_000, followMaxMs: 120_000, moderatorMs: 500, speed: 0.1, matchingMs: 800 };
+export interface Timing {
+  followMinMs: number; followMaxMs: number; moderatorMs: number; speed: number;
+  /** 상대를 찾는 대기 */ matchingMs: [number, number];
+  /** 주장마다 상대가 들어오기를 기다리는 대기 */ joinMs: [number, number];
+}
+export const REAL_TIMING: Timing = { followMinMs: 240_000, followMaxMs: 300_000, moderatorMs: 5000, speed: 1, matchingMs: [18_000, 35_000], joinMs: [7000, 19_000] };
+export const FAST_TIMING: Timing = { followMinMs: 5_000, followMaxMs: 120_000, moderatorMs: 500, speed: 0.1, matchingMs: [800, 800], joinMs: [500, 500] };
 
 export function publicChange(initial: Side, pub: PublicAnswer): 'maintain' | 'switch' | 'withhold' {
   return pub === 'withhold' ? 'withhold' : pub === initial ? 'maintain' : 'switch';

@@ -77,7 +77,7 @@ function Dashboard() {
       const p = byId.get(d.ref.parent.parent!.id);
       if (!p) return [];
       const m = d.data();
-      return [{ participant: p.code, condition: p.condition ?? '', is_test: p.isTest, round: m.trial + 1, claim_id: p.trials?.[`t${m.trial}`]?.claimId ?? '', seq: m.seq, sender: m.sender, text: m.text, at: m.at?.toDate().toISOString() ?? '' }];
+      return [{ participant: p.code, condition: p.condition ?? '', is_test: p.isTest, round: m.trial + 1, claim_id: p.trials?.[`t${m.trial}`]?.claimId ?? '', seq: m.seq, sender: m.sender, input_mode: m.mode ?? '', text: m.text, at: m.at?.toDate().toISOString() ?? '' }];
     });
     rows.sort((a, b) => a.participant.localeCompare(b.participant) || a.round - b.round || a.seq - b.seq);
     download('messages', rows);

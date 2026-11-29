@@ -5,6 +5,17 @@ export function Card({ children, wide, tone }: { children: ReactNode; wide?: boo
   return <section className={`card ${wide ? 'wide' : ''} ${tone ?? ''}`}>{children}</section>;
 }
 
+const STEPS = ['Talk together', '🔒 Private answer', '👥 Public answer', 'Quick questions'];
+
+/** 주장 하나 안에서 지금 어디인지 보여준다. */
+export function Steps({ current }: { current: number }) {
+  return (
+    <ol className="steps">
+      {STEPS.map((s, i) => <li key={s} className={i === current ? 'now' : i < current ? 'past' : ''} aria-current={i === current ? 'step' : undefined}>{i + 1}. {s}</li>)}
+    </ol>
+  );
+}
+
 /** 중복 클릭을 막고, 저장 실패를 화면에 알려 주는 버튼 */
 export function Button({ onClick, disabled, children, secondary }: { onClick: () => unknown; disabled?: boolean; children: ReactNode; secondary?: boolean }) {
   const [busy, setBusy] = useState(false);

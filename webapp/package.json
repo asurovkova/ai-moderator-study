@@ -7,6 +7,7 @@
     "build": "node scripts/check-content.mjs && tsc --noEmit && vite build",
     "test": "vitest run",
     "seed": "node scripts/seed.mjs",
+    "audio": "node scripts/make-audio.mjs",
     "deploy": "npm run build && npx firebase-tools deploy"
   },
   "dependencies": {

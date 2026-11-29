@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptedClaims, followUp, mismatch, moderatorMessage, nextBot, publicChange, privateChange, toCsv, type Claim, type Initial, type Msg } from '../src/logic';
+import { acceptedClaims, followUp, moderatorSay, thinkDelay, mismatch, moderatorMessage, nextBot, publicChange, privateChange, toCsv, type Claim, type Initial, type Msg } from '../src/logic';
 // @ts-expect-error JS 모듈
 import { blockList } from '../scripts/blocks.mjs';
 
@@ -29,6 +29,16 @@ describe('대화 순서', () => {
   it('중재자 메시지는 마지막 문장만 조건에 따라 다르다', () => {
     const strip = (c: string) => moderatorMessage(claim, 'true', c).replace(c, '');
     expect(strip('AAA')).toBe(strip('BBB'));
+  });
+});
+
+describe('음성', () => {
+  it('상대의 응답은 사람처럼 몇 초 이상 걸리고 상한이 있다', () => {
+    expect(thinkDelay('yes', false, () => 0)).toBeGreaterThanOrEqual(3500);
+    expect(thinkDelay('word '.repeat(300), true, () => 1)).toBeLessThanOrEqual(14_000);
+  });
+  it('중재자 녹음은 마지막 문장만 조건에 따라 다르다', () => {
+    expect(moderatorSay(claim, 'true', 'A').slice(0, -1)).toEqual(moderatorSay(claim, 'true', 'B').slice(0, -1));
   });
 });
 

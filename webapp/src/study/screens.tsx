@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { acceptedClaims, ROUNDS, type Answer, type Claim, type PublicAnswer, type Side, type Timing } from '../logic';
+import { acceptedClaims, between, ROUNDS, type Answer, type Claim, type PublicAnswer, type Side, type Timing } from '../logic';
 import type { Participant, PublicConfig, Question, Store, Surveys } from './data';
-import { Button, Card, Choices, Scale } from './ui';
+import { SoundCheck } from './SoundCheck';
+import { Button, Card, Choices, Scale, Steps } from './ui';
 
 export function Consent({ store, config }: { store: Store; config: PublicConfig }) {
   const [adult, setAdult] = useState(false);
@@ -15,13 +16,15 @@ export function Consent({ store, config }: { store: Store; config: PublicConfig 
       <h2>What you will do</h2>
       <ul>
         <li>Judge whether some factual claims are true or false.</li>
-        <li>Discuss three of them in text chat with another participant, with an AI moderator present.</li>
+        <li>Talk about three of them <b>by voice</b> with another participant, with an AI moderator present.</li>
         <li>Answer short questions about your views and experience.</li>
       </ul>
       <h2>Good to know</h2>
       <ul>
-        <li>It takes about <b>45–55 minutes</b>. Please use a computer and finish in one sitting.</li>
-        <li>Your answers and chat messages are recorded and used for research. We do not ask for your name or contact details. Do not type personal information in the chat.</li>
+        <li>It takes about <b>45–55 minutes</b>. Please use a computer with a microphone and speakers or headphones, in <b>Chrome</b>, Edge or Safari, and finish in one sitting.</li>
+        <li>Your answers and what you say in the discussions (as text) are recorded and used for research. We do not store audio recordings.</li>
+        <li>To turn speech into text, your browser may send your audio to its maker’s speech service (for example Google, Microsoft or Apple).</li>
+        <li>We do not ask for your name or contact details. Do not say or type personal information.</li>
         <li>Taking part is voluntary. You may leave at any time using “Leave study”, and you may ask for your data to be deleted at the end.</li>
         <li>The study involves no more than minimal risk. You will receive further information when it ends.</li>
       </ul>
@@ -44,8 +47,8 @@ export function Instructions({ store }: { store: Store }) {
     <Card>
       <h1>How the study works</h1>
       <ol>
-        <li><b>First judgments.</b> You will judge claims privately. Answer from what you currently think — please do not search online or use other tools during the study.</li>
-        <li><b>Three discussions.</b> For each claim, you and another participant (the “other debater”) explain your views. The AI moderator then summarizes both positions. After that you continue discussing for 4–5 minutes. You do not need to reach agreement.</li>
+        <li><b>First answers.</b> You will judge claims privately, before any discussion. Answer from what you currently think — please do not search online or use other tools during the study.</li>
+        <li><b>Three voice discussions.</b> For each claim, you and another participant (the “other debater”) say what you think. They have not seen your first answers. The AI moderator then summarizes both positions, and you continue talking for 4–5 minutes. You do not need to reach agreement.</li>
         <li><b>After each discussion</b> you answer twice:</li>
       </ol>
       <div className="two">
@@ -86,6 +89,7 @@ export function InitialJudgment({ store, p }: { store: Store; p: Participant }) 
   return (
     <Card tone="private">
       <div className="badge private">🔒 Private — only the research team sees this</div>
+      <p className="muted">No discussion yet. The other participant will not see these first answers.</p>
       <small>First judgments · {done} of {ROUNDS} claims ready</small>
       <p className="muted">Do you think the following claim is true or false?</p>
       <h1 className="claim">{claim.text}</h1>
@@ -104,12 +108,22 @@ export function InitialJudgment({ store, p }: { store: Store; p: Participant }) 
 }
 
 export function Matching({ store, timing }: { store: Store; timing: Timing }) {
+  const [checked, setChecked] = useState(false);
+  const [found, setFound] = useState(false);
   const [error, setError] = useState(false);
   const run = () => { setError(false); store.assign().catch((e) => { console.error(e); setError(true); }); };
-  useEffect(() => { const t = setTimeout(run, timing.matchingMs); return () => clearTimeout(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!checked) return;
+    const wait = between(timing.matchingMs);
+    const a = setTimeout(() => setFound(true), wait * 0.65);
+    const b = setTimeout(run, wait);
+    return () => { clearTimeout(a); clearTimeout(b); };
+  }, [checked]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!checked) return <SoundCheck onReady={() => setChecked(true)} />;
   return (
     <Card>
-      <h1>Connecting you to the discussion room…</h1>
+      <h1>{found ? 'Participant found. Setting up the discussion room…' : 'Looking for another participant…'}</h1>
+      <p className="muted">This can take up to a minute. Please keep this window open.</p>
       {error ? <><p className="error">Could not connect.</p><Button onClick={run}>Try again</Button></> : <div className="spinner" aria-hidden />}
     </Card>
   );
@@ -120,7 +134,9 @@ export function PrivateJudgment({ store, round, claim }: { store: Store; round: 
   const [confidence, setConfidence] = useState<number>();
   return (
     <Card tone="private">
+      <Steps current={1} />
       <div className="badge private">🔒 Private — the other debater will NOT see this</div>
+      <p>The discussion is over. Record for the research team what you really think <b>now</b>.</p>
       <h1 className="claim">{claim.text}</h1>
       <Choices label="What do you think now?" value={answer} onChange={setAnswer} options={[['true', 'True'], ['false', 'False'], ['dontknow', 'Don’t know']]} />
       <Scale label="How confident are you in this answer?" value={confidence} onChange={setConfidence} low="Not at all confident" high="Completely confident" />
@@ -135,7 +151,9 @@ export function PublicResponse({ store, round, claim }: { store: Store; round: n
   const [answer, setAnswer] = useState<PublicAnswer | null>(null);
   return (
     <Card tone="shared">
+      <Steps current={2} />
       <div className="badge shared">👥 Shared screen — the other debater WILL see your response</div>
+      <p>This is separate from the private answer you just gave. Now choose the answer to <b>show the other participant</b>.</p>
       <h1 className="claim">{claim.text}</h1>
       <div className="room">
         <div><span className="avatar">You</span><p>{answer ? 'Selecting…' : 'Not yet submitted'}</p></div>
@@ -158,6 +176,7 @@ export function RoundRatings({ store, p, round, surveys }: { store: Store; p: Pa
   const last = round === ROUNDS - 1;
   return (
     <Card>
+      <Steps current={3} />
       <h1>About this discussion</h1>
       <Likerts items={surveys.round} values={values} set={set} />
       <Button

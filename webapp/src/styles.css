@@ -59,3 +59,17 @@ textarea { min-height: 70px; resize: vertical; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; } th, td { border-bottom: 1px solid var(--line); padding: 6px; text-align: left; }
 .testbar { background: #1c2330; color: #ffd966; text-align: center; font-size: 13px; padding: 4px; } .testbar button { color: #fff; margin-left: 12px; }
 .narrow { padding: 40px 24px; text-align: center; }
+.steps { display: flex; gap: 6px; list-style: none; padding: 0; margin: 0 0 16px; font-size: 13px; }
+.steps li { flex: 1; text-align: center; padding: 5px 4px; border-bottom: 4px solid var(--line); color: var(--muted); }
+.steps li.past { border-color: #a9bce8; } .steps li.now { border-color: var(--accent); color: var(--ink); font-weight: 700; }
+.plan li { margin-bottom: 6px; }
+.talk { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.talk button { margin: 0; }
+button.mic.big { font-size: 18px; padding: 16px 36px; border-radius: 99px; }
+button.mic.live { background: #b42318; animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 8px rgba(180, 35, 24, .18); } }
+.status { text-align: center; font-weight: 600; margin: 8px 0; } .status.live { color: #b42318; }
+.msg.talking p { outline: 3px solid #f0b429; }
+.msg.draft p { opacity: .65; }
+.heard { background: var(--bg); padding: 10px 14px; border-radius: 8px; }
+.chat { height: min(42vh, 460px); }
