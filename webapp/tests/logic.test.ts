@@ -34,8 +34,8 @@ describe('대화 순서', () => {
 
 describe('음성', () => {
   it('상대의 응답은 사람처럼 몇 초 이상 걸리고 상한이 있다', () => {
-    expect(thinkDelay('yes', false, () => 0)).toBeGreaterThanOrEqual(3500);
-    expect(thinkDelay('word '.repeat(300), true, () => 1)).toBeLessThanOrEqual(14_000);
+    expect(thinkDelay('yes', false, () => 0)).toBeGreaterThanOrEqual(700);
+    expect(thinkDelay('word '.repeat(300), true, () => 1)).toBeLessThanOrEqual(3500);
   });
   it('중재자 녹음은 마지막 문장만 조건에 따라 다르다', () => {
     expect(moderatorSay(claim, 'true', 'A').slice(0, -1)).toEqual(moderatorSay(claim, 'true', 'B').slice(0, -1));

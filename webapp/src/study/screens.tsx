@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { acceptedClaims, between, ROUNDS, type Answer, type Claim, type PublicAnswer, type Side, type Timing } from '../logic';
+import { getDocs } from 'firebase/firestore';
+import { acceptedClaims, between, ROUNDS, type Answer, type Claim, type Msg, type PublicAnswer, type Side, type Timing } from '../logic';
 import type { Participant, PublicConfig, Question, Store, Surveys } from './data';
 import { SoundCheck } from './SoundCheck';
-import { Button, Card, Choices, Scale, Steps } from './ui';
+import { Bullets, Button, Card, Choices, Icon, Scale, Steps } from './ui';
 
 export function Consent({ store, config }: { store: Store; config: PublicConfig }) {
   const [adult, setAdult] = useState(false);
@@ -11,14 +12,15 @@ export function Consent({ store, config }: { store: Store; config: PublicConfig 
     return <Card><h1>This study is not open yet</h1><p>Please check back later or contact the researcher who sent you this link.</p></Card>;
   return (
     <Card>
+      <p className="eyebrow">Research study</p>
       <h1>Online discussion study</h1>
-      <p>You are invited to a research study about how people discuss factual claims online with another participant and an AI moderator.</p>
+      <p className="lead">You are invited to a research study about how people discuss factual claims online with another participant and an AI moderator.</p>
       <h2>What you will do</h2>
-      <ul>
-        <li>Judge whether some factual claims are true or false.</li>
-        <li>Talk about three of them <b>by voice</b> with another participant, with an AI moderator present.</li>
-        <li>Answer short questions about your views and experience.</li>
-      </ul>
+      <Bullets items={[
+        'Judge whether some factual claims are true or false.',
+        <>Talk about three of them <b>by voice</b> with another participant, with an AI moderator present.</>,
+        'Answer short questions about your views and experience.',
+      ]} />
       <h2>Good to know</h2>
       <ul>
         <li>It takes about <b>45–55 minutes</b>. Please use a computer with a microphone and speakers or headphones, in <b>Chrome</b>, Edge or Safari, and finish in one sitting.</li>
@@ -35,9 +37,12 @@ export function Consent({ store, config }: { store: Store; config: PublicConfig 
           {config.irb && <>Ethics approval: {config.irb}</>}
         </p>
       )}
-      <label className="check"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /> I am 19 years of age or older.</label>
-      <label className="check"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> I have read the information above and agree to take part.</label>
-      <Button disabled={!adult || !agree} onClick={() => store.join(config)}>Start the study</Button>
+      <label className="agree"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /><span>I am 19 years of age or older.</span></label>
+      <label className="agree"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /><span>I have read the information above and agree to take part.</span></label>
+      <div className="start-row">
+        <Button disabled={!adult || !agree} onClick={() => store.join(config)}>Start the study <Icon name="arrow" /></Button>
+        <span className="muted">{adult && agree ? '' : 'Tick both boxes to start.'}</span>
+      </div>
     </Card>
   );
 }
@@ -267,16 +272,57 @@ export function Debrief({ store, p, config }: { store: Store; p: Participant; co
   );
 }
 
-export function Done({ p }: { p: Participant }) {
+export function Done({ store, p }: { store: Store; p: Participant }) {
   const withdrawn = p.status === 'withdrawn';
+  const [rows, setRows] = useState<{ claim: string; done: boolean; answer?: string; lines: Msg[] }[]>([]);
+  const [open, setOpen] = useState<number | null>(null);
+  useEffect(() => {
+    if (withdrawn) return;
+    (async () => {
+      const lines = (await getDocs(store.messagesRef())).docs.map((d) => d.data() as Msg).sort((a, b) => a.trial - b.trial || a.seq - b.seq);
+      const trials = Object.entries(p.trials ?? {}).sort();
+      setRows(await Promise.all(trials.map(async ([key, t]) => ({
+        claim: (await store.claim(t.claimId)).text,
+        done: t.step === 'done',
+        answer: t.public?.answer,
+        lines: lines.filter((m) => `t${m.trial}` === key),
+      }))));
+    })().catch(console.error);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const answers: Record<string, string> = { true: 'True', false: 'False', withhold: 'Withhold judgment' };
   return (
     <Card>
+      <p className="eyebrow">Study finished</p>
       <h1>Thank you</h1>
-      <p>{withdrawn ? 'Your responses have been deleted.' : 'Your responses have been saved.'}</p>
-      <p>Your {p.exitedEarly ? 'reference' : 'completion'} code:</p>
-      <p className="code">{p.code}</p>
+      <p className="lead">{withdrawn ? 'Your responses have been deleted.' : 'Your responses have been saved.'}</p>
+      <div className="code-box">
+        <span>Your {p.exitedEarly ? 'reference' : 'completion'} code</span>
+        <b className="code">{p.code}</b>
+      </div>
+      {rows.length > 0 && <h2>Your discussions</h2>}
+      <ul className="sessions">
+        {rows.map((r, i) => (
+          <li key={i}>
+            <div className="session">
+              <div className="grow">
+                <b>{r.claim}</b>
+                <p>{r.answer ? `Your public answer: ${answers[r.answer]}` : 'No public answer'}</p>
+                <span className={`pill ${r.done ? 'ok' : ''}`}>{r.done && <Icon name="check" />} {r.done ? 'Completed' : 'Not finished'}</span>
+              </div>
+              <button type="button" className="text" aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}>
+                {open === i ? 'Hide transcript' : 'View transcript'} <Icon name="open" />
+              </button>
+            </div>
+            {open === i && (
+              <div className="chat transcript">
+                {r.lines.map((m) => <div key={m.seq} className={`msg ${m.sender}`}><span className="who">{{ participant: 'You', debater: 'Other debater', moderator: 'AI moderator' }[m.sender]}</span><p>{m.text}</p></div>)}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
       <p className="muted">You may close this window.</p>
     </Card>
   );
 }
-

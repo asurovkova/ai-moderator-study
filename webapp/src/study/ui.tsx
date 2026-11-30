@@ -5,6 +5,21 @@ export function Card({ children, wide, tone }: { children: ReactNode; wide?: boo
   return <section className={`card ${wide ? 'wide' : ''} ${tone ?? ''}`}>{children}</section>;
 }
 
+const PATHS = {
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21',
+  speaker: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11',
+  arrow: 'M4 12h15M13 6l6 6-6 6',
+  open: 'M7 17L17 7M8.5 7H17v8.5',
+};
+export function Icon({ name }: { name: keyof typeof PATHS }) {
+  return <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={PATHS[name]} /></svg>;
+}
+
+export function Bullets({ items }: { items: ReactNode[] }) {
+  return <ul className="bullets">{items.map((t, i) => <li key={i}><span><Icon name="check" /></span>{t}</li>)}</ul>;
+}
+
 const STEPS = ['Talk together', '🔒 Private answer', '👥 Public answer', 'Quick questions'];
 
 /** 주장 하나 안에서 지금 어디인지 보여준다. */

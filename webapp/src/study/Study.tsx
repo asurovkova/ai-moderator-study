@@ -52,7 +52,7 @@ export default function Study() {
   else if (p.status === 'communication') body = <S.SurveyPage key="comm" title="Quality of communication" items={base.surveys.communication} onSubmit={(v) => store.update({ communication: v, status: 'comment' })} />;
   else if (p.status === 'comment') body = <S.Comment store={store} />;
   else if (p.status === 'debrief') body = <S.Debrief store={store} p={p} config={base.config} />;
-  else body = <S.Done p={p} />;
+  else body = <S.Done store={store} p={p} />;
 
   const canLeave = p && !['debrief', 'done', 'withdrawn'].includes(p.status);
 

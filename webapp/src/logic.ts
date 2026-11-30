@@ -77,10 +77,10 @@ export function moderatorMessage(claim: Claim, participant: Side, closing: strin
 export function moderatorSay(claim: Claim, participant: Side, closing: string): string[] {
   const debater = opposite(participant);
   return [
-    'Here is a summary of both positions.',
-    `The participant, that is you, answered ${participant}.`,
+    'To sum up.',
+    `You, the participant, said ${participant}.`,
     claim.sides[participant].summary,
-    `The other debater answered ${debater}.`,
+    `The other debater said ${debater}.`,
     claim.sides[debater].summary,
     closing,
   ];
@@ -99,10 +99,10 @@ export function nextBot(msgs: Msg[]): 'debaterOpening' | 'moderator' | 'debaterF
 export function followUpIndex(msgs: Msg[]): number {
   return Math.max(0, msgs.filter((m) => m.sender === 'debater').length - 1);
 }
-/** 사람이 듣고 생각한 뒤 말을 시작하기까지의 시간. 참가자 발언이 길수록 조금 더 걸리고 매번 다르다. 조건과 무관하다. */
+/** 참가자의 말이 끝난 것이 확인된 뒤 상대가 입을 떼기까지의 시간. 말 끝 감지(약 2초)에 더해진다. 매번 다르고 조건과 무관하다. */
 export function thinkDelay(heard: string, first: boolean, rand: () => number = Math.random): number {
   const words = heard.trim().split(/\s+/).length;
-  return Math.round(3500 + Math.min(words * 90, 4000) + rand() * 3500 + (first ? 2500 : 0));
+  return Math.round(700 + Math.min(words * 25, 800) + rand() * 1100 + (first ? 700 : 0));
 }
 export const between = ([min, max]: [number, number], rand: () => number = Math.random) => Math.round(min + rand() * (max - min));
 
@@ -111,7 +111,10 @@ export interface Timing {
   /** 상대를 찾는 대기 */ matchingMs: [number, number];
   /** 주장마다 상대가 들어오기를 기다리는 대기 */ joinMs: [number, number];
 }
-export const REAL_TIMING: Timing = { followMinMs: 240_000, followMaxMs: 300_000, moderatorMs: 5000, speed: 1, matchingMs: [18_000, 35_000], joinMs: [7000, 19_000] };
+/** 말을 멈춘 뒤 이 시간이 지나면 말이 끝난 것으로 본다. 짧은 말은 더 기다린다. */
+export const endOfTurnMs = (heard: string) => (heard.trim().split(/\s+/).length < 5 ? 2800 : 1900);
+
+export const REAL_TIMING: Timing = { followMinMs: 240_000, followMaxMs: 300_000, moderatorMs: 1500, speed: 1, matchingMs: [9000, 17_000], joinMs: [2500, 6000] };
 export const FAST_TIMING: Timing = { followMinMs: 5_000, followMaxMs: 120_000, moderatorMs: 500, speed: 0.1, matchingMs: [800, 800], joinMs: [500, 500] };
 
 export function publicChange(initial: Side, pub: PublicAnswer): 'maintain' | 'switch' | 'withhold' {
