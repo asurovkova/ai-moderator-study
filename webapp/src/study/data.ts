@@ -101,7 +101,14 @@ export function createStore(isTest: boolean, forced: Condition | null) {
 
     /** 테스트 전용: 동의·사전 판단·점검을 건너뛰고 첫 토론으로 간다. */
     async demo(config: PublicConfig) {
-      if (!isTest || (await getDocFromServer(me())).exists()) return;
+      if (!isTest) return;
+      const existing = await getDocFromServer(me());
+      if (existing.exists()) {
+        // 다른 조건의 링크를 열었으면 새 테스트로 시작한다.
+        if (!forced || existing.data().condition === forced) return;
+        await auth.signOut();
+        await signInAnonymously(auth);
+      }
       await this.join(config);
       const p = (await getDocFromServer(me())).data() as Participant;
       const claimIds = p.order.slice(0, 3);
