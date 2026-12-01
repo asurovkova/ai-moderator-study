@@ -99,6 +99,17 @@ export function createStore(isTest: boolean, forced: Condition | null) {
       await setDoc(me(), { ...p, createdAt: serverTimestamp(), consentedAt: serverTimestamp() });
     },
 
+    /** 테스트 전용: 동의·사전 판단·점검을 건너뛰고 첫 토론으로 간다. */
+    async demo(config: PublicConfig) {
+      if (!isTest || (await getDocFromServer(me())).exists()) return;
+      await this.join(config);
+      const p = (await getDocFromServer(me())).data() as Participant;
+      const claimIds = p.order.slice(0, 3);
+      const initial: Initial[] = claimIds.map((claimId) => ({ claimId, answer: Math.random() < 0.5 ? 'true' : 'false', lean: null, confidence: 4, reason: '(demo)', at: Date.now() }));
+      await this.update({ initial, claimIds, status: 'assign' });
+      await this.assign();
+    },
+
     update: (patch: Record<string, unknown>) => updateDoc(me(), { ...patch, updatedAt: serverTimestamp() }),
 
     /** 조건 배정. 새로고침해도 같은 슬롯·조건이 유지된다. */

@@ -94,6 +94,9 @@ function Dashboard() {
           <p>테스트 링크 (타이머 단축, 데이터 분리):{' '}
             <a href="/?test=1&cond=neutral" target="_blank">neutral</a> · <a href="/?test=1&cond=pro_participant" target="_blank">pro_participant</a> · <a href="/?test=1&cond=pro_debater" target="_blank">pro_debater</a>
           </p>
+          <p>토론 화면 바로 보기:{' '}
+            <a href="/?test=1&demo=1&cond=neutral" target="_blank">neutral</a> · <a href="/?test=1&demo=1&cond=pro_participant" target="_blank">pro_participant</a> · <a href="/?test=1&demo=1&cond=pro_debater" target="_blank">pro_debater</a>
+          </p>
           {!config.studyOpen && <p className="warn">모집을 열기 전에 확인: IRB 승인, 주장·논거·정답 검토, 설문 23문항을 원척도로 교체, 아래 연구자 정보 입력.</p>}
           <Button secondary={config.studyOpen} onClick={async () => {
             if (config.studyOpen || confirm('실제 참가자 모집을 시작할까요? IRB 승인과 자료 검토가 끝났는지 확인하세요.')) await save({ studyOpen: !config.studyOpen });

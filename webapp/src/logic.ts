@@ -115,6 +115,9 @@ export interface Timing {
 export const endOfTurnMs = (heard: string) => (heard.trim().split(/\s+/).length < 5 ? 2800 : 1900);
 
 export const REAL_TIMING: Timing = { followMinMs: 240_000, followMaxMs: 300_000, moderatorMs: 1500, speed: 1, matchingMs: [9000, 17_000], joinMs: [2500, 6000] };
+/** 테스트 링크: 말과 응답은 실제 속도, 대기와 최소 토론 시간만 짧게 */
+export const DEMO_TIMING: Timing = { followMinMs: 20_000, followMaxMs: 300_000, moderatorMs: 1500, speed: 1, matchingMs: [1500, 1500], joinMs: [1200, 1200] };
+/** 자동 시험용 (&fast=1) */
 export const FAST_TIMING: Timing = { followMinMs: 5_000, followMaxMs: 120_000, moderatorMs: 500, speed: 0.1, matchingMs: [800, 800], joinMs: [500, 500] };
 
 export function publicChange(initial: Side, pub: PublicAnswer): 'maintain' | 'switch' | 'withhold' {

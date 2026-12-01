@@ -29,7 +29,9 @@
 | 참가자 편 | `/?test=1&cond=pro_participant` |
 | 토론자 편 | `/?test=1&cond=pro_debater` |
 
-테스트에서는 타이머가 짧습니다. 실제 시간으로 보려면 `&timing=real`을 붙입니다. 화면 위의 `Restart test`로 처음부터 다시 합니다.
+**토론 화면(AI 중재자 + 가상 상대)만 바로 보려면** 주소에 `&demo=1`을 붙입니다. 예: `/?test=1&demo=1&cond=pro_debater`. 화면 위 `Skip to discussion`도 같습니다.
+
+테스트에서는 대기 시간과 최소 토론 시간이 짧습니다(말하는 속도는 실제와 같음). 실제 시간으로 보려면 `&timing=real`을 붙입니다. 화면 위의 `Restart test`로 처음부터 다시 합니다.
 
 ## 모집 전 확인 목록
 
