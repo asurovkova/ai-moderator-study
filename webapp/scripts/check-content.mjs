@@ -5,7 +5,7 @@ const claims = JSON.parse(readFileSync(new URL('../content/claims.json', import.
 const surveys = JSON.parse(readFileSync(new URL('../content/surveys.json', import.meta.url)));
 const literatureSurveys = JSON.parse(readFileSync(new URL('../content/literature-surveys.json', import.meta.url)));
 const recruitment = JSON.parse(readFileSync(new URL('../content/recruitment-plan.json', import.meta.url)));
-const { recruitmentBlockSize } = await import('./blocks.mjs');
+const { recruitmentBlockSize } = await import('../src/study/recruitment.mjs');
 const protocol = JSON.parse(readFileSync(new URL('../content/factual-protocol.json', import.meta.url)));
 const reviewed = JSON.parse(readFileSync(new URL('../content/reviewed-claims.json', import.meta.url)));
 const errors = [];
@@ -24,7 +24,8 @@ if (claims.length < 3) errors.push('주장이 3개 미만');
 const reviewedIds = protocol.reviewedClaimIds;
 if (!recruitment.version || recruitment.claimIds.length !== 3 || new Set(recruitment.claimIds).size !== 3
   || recruitment.claimIds.some((id) => !reviewedIds.includes(id)) || !Number.isInteger(recruitment.defaultParticipants)
-  || recruitment.defaultParticipants < recruitmentBlockSize || recruitment.defaultParticipants % recruitmentBlockSize !== 0)
+  || recruitment.defaultParticipants < recruitmentBlockSize || recruitment.defaultParticipants % recruitmentBlockSize !== 0
+  || recruitment.expandedParticipants <= recruitment.defaultParticipants || recruitment.expandedParticipants % recruitmentBlockSize !== 14)
   errors.push('Recruitment requires three distinct reviewed claims and a whole number of assignment blocks.');
 if (new Set(reviewedIds).size !== reviewedIds.length || reviewedIds.length < 3
   || Object.keys(reviewed).length !== reviewedIds.length

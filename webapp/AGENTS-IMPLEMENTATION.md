@@ -83,19 +83,19 @@ Local tests use the existing Firebase project and create records flagged `isTest
 
 Use the real-study URL without `test=1`. After consent, participants enter the study number provided by the research team and their age. AI tool use and comfort discussing a topic in English are optional. The researcher dashboard can export individualized participant links that prefill the number.
 
-The [recruitment plan](content/recruitment-plan.json) defaults to 36 numbers. Each number reserves one order of the three moderator stances and one order of the three factual claims. An 18-person block combines all six stance orders with three claim-to-stance rotations. Within each completed block, each claim is discussed twice under each stance in each position, and both claim and stance transitions are balanced. Reserve claims stay in the assigned stance and position and are flagged in the trial CSV.
+The [recruitment plan](content/recruitment-plan.json) defaults to 18 numbers. Each number reserves one order of the three moderator stances and one order of the three factual claims. An 18-person block combines all six stance orders with three claim-to-stance rotations. Within each completed block, each claim is discussed twice under each stance in each position, and both claim and stance transitions are balanced. Reserve claims stay in the assigned stance and position and are flagged in the trial CSV.
 
 The trial CSV includes the stance, manipulation check, and trust and communication scores from that discussion. The messages CSV includes the actual stance per discussion. Use `/?test=1` with live agents to preview all three stances. The existing dedicated links still preview one selected stance.
 
-Configure the live frontend and backend, publish the recruitment Firestore rules, and prepare the numbered assignments before opening the study in the researcher dashboard:
+Configure the live frontend and backend and publish the recruitment Firestore rules. In the researcher dashboard, choose 18 or 50 participant numbers and download the link CSV. Preparation leaves recruitment closed. The 50-person schedule has two complete blocks and 14 assignments from a third. Stance and claim counts within each position, and stance-to-claim pairings overall, differ by at most one across the 50 assignments. Immediate carryover is exactly balanced only in complete blocks. To prepare a schedule from the command line:
 
 ```sh
 npm run seed -- --account-only
 npx firebase-tools deploy --only firestore:rules
-npm run seed -- --prepare-recruitment --participants=36
+npm run seed -- --prepare-recruitment --participants=18
 ```
 
-The preparation command requires the existing researcher login. It creates complete randomized blocks of 18 and keeps previously issued assignments when capacity increases.
+The preparation command requires the existing researcher login. Use `--participants=50` for the larger schedule. The command also supports complete blocks of 18 and keeps previously issued assignments when capacity increases.
 
 ## Hosting and data
 

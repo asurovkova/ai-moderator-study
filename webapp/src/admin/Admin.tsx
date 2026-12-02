@@ -5,6 +5,8 @@ import { ADMIN_EMAIL, connect } from '../firebase';
 import { toCsv } from '../logic';
 import { AGENT_MODE, recruitmentCapacity, type PublicConfig, type Surveys } from '../study/data';
 import { Button, Card } from '../study/ui';
+import { prepareRecruitment } from '../study/recruitment.mjs';
+import recruitmentPlan from '../../content/recruitment-plan.json';
 import { balance, conditionAtRound, initialRows, participantRows, trialRows, type Key, type Row } from './export';
 
 const { auth, db } = connect('admin');
@@ -43,6 +45,9 @@ function Dashboard() {
   const [includeTest, setIncludeTest] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const [recruitmentError, setRecruitmentError] = useState('');
+  const [target, setTarget] = useState(recruitmentPlan.defaultParticipants);
 
   const load = async () => {
     const [ps, key, surveys, pub] = await Promise.all([
@@ -103,6 +108,19 @@ function Dashboard() {
 
   const url = location.origin;
   const capacity = recruitmentCapacity(config);
+  const selectedCapacity = capacity > target ? recruitmentPlan.expandedParticipants : target;
+  const prepareNumbers = async () => {
+    setPreparing(true);
+    setRecruitmentError('');
+    try {
+      const recruitment = await prepareRecruitment(db, selectedCapacity);
+      setConfig((current) => current && { ...current, recruitment });
+    } catch (error) {
+      setRecruitmentError(error instanceof Error ? error.message : 'Participant numbers could not be prepared.');
+    } finally {
+      setPreparing(false);
+    }
+  };
   const participantLinks = () => download('participant_links', Array.from({ length: capacity }, (_, index) => {
     const number = index + 1;
     const link = new URL(url);
@@ -123,7 +141,21 @@ function Dashboard() {
             <a href="/?test=1&demo=1&cond=neutral" target="_blank">neutral</a> · <a href="/?test=1&demo=1&cond=pro_participant" target="_blank">pro_participant</a> · <a href="/?test=1&demo=1&cond=pro_debater" target="_blank">pro_debater</a>
           </p>
           <p>{capacity ? `배정표에 등록된 참가자 번호: 1–${capacity}` : '실제 참가자 배정표를 준비해야 모집을 열 수 있습니다.'}</p>
+          {!config.studyOpen && AGENT_MODE === 'live' && capacity < recruitmentPlan.expandedParticipants && (
+            <div className="row">
+              <label className="field">준비할 참가자 수
+                <select value={selectedCapacity} disabled={preparing} onChange={(e) => setTarget(Number(e.target.value))}>
+                  {capacity <= recruitmentPlan.defaultParticipants && <option value={recruitmentPlan.defaultParticipants}>{recruitmentPlan.defaultParticipants}</option>}
+                  <option value={recruitmentPlan.expandedParticipants}>{recruitmentPlan.expandedParticipants}</option>
+                </select>
+              </label>
+              <Button secondary disabled={preparing || capacity >= selectedCapacity} onClick={prepareNumbers}>
+                {preparing ? '배정표 준비 중…' : `참가자 번호 ${selectedCapacity}개 준비`}
+              </Button>
+            </div>
+          )}
           {capacity > 0 && <Button secondary onClick={participantLinks}>참가자 링크 CSV 받기</Button>}
+          {recruitmentError && <p className="error" role="alert">{recruitmentError}</p>}
           {!config.studyOpen && <p className="warn">모집을 열기 전에 확인: IRB 승인, 주장과 설문 검토, 아래 연구자 정보 입력.</p>}
           <Button secondary={config.studyOpen} disabled={!config.studyOpen && (!capacity || AGENT_MODE !== 'live')} onClick={async () => {
             if (config.studyOpen || confirm('실제 참가자 모집을 시작할까요? IRB 승인과 자료 검토가 끝났는지 확인하세요.')) await save({ studyOpen: !config.studyOpen });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONDITIONS, recruitmentBlock, recruitmentBlockSize } from '../scripts/blocks.mjs';
+import { CONDITIONS, recruitmentBlock, recruitmentBlockSize } from '../src/study/recruitment.mjs';
 import plan from '../content/recruitment-plan.json';
 import protocol from '../content/factual-protocol.json';
 
@@ -32,5 +32,36 @@ describe('numbered within-subjects recruitment schedule', () => {
       }
     }
     expect(rows.every((row) => new Set(row.order).size === protocol.reviewedClaimIds.length)).toBe(true);
+  });
+
+  it('balances position and claim-to-stance pairing across exactly 50 participant numbers', () => {
+    const target = plan.expandedParticipants;
+    const rows = Array.from({ length: Math.ceil(target / recruitmentBlockSize) }, (_, i) =>
+      recruitmentBlock(i * recruitmentBlockSize + 1, plan.claimIds, [],
+        (max) => max - 1, (i + 1) * recruitmentBlockSize > target)).flat().slice(0, target);
+    expect(rows.map(({ participantNumber }) => participantNumber)).toEqual(
+      Array.from({ length: 50 }, (_, index) => index + 1),
+    );
+
+    for (let position = 0; position < 3; position += 1) {
+      for (const condition of CONDITIONS) {
+        expect([16, 17]).toContain(rows.filter((row) => row.conditionOrder[position] === condition).length);
+      }
+      for (const claim of plan.claimIds) {
+        expect([16, 17]).toContain(rows.filter((row) => row.plannedClaimIds[position] === claim).length);
+      }
+    }
+
+    for (const condition of CONDITIONS) {
+      for (const claim of plan.claimIds) {
+        expect([16, 17]).toContain(rows.filter((row) => row.plannedClaimIds[row.conditionOrder.indexOf(condition)] === claim).length);
+      }
+    }
+
+    const stanceOrders = new Set(rows.map(({ conditionOrder }) => conditionOrder.join(',')));
+    expect(stanceOrders.size).toBe(6);
+    for (const order of stanceOrders) {
+      expect([8, 9]).toContain(rows.filter((row) => row.conditionOrder.join(',') === order).length);
+    }
   });
 });

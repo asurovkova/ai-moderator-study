@@ -1,5 +1,6 @@
 {
   "version": "factual-within-v2",
-  "defaultParticipants": 36,
+  "defaultParticipants": 18,
+  "expandedParticipants": 50,
   "claimIds": ["F05", "F13", "T18"]
 }

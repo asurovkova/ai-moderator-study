@@ -34,6 +34,7 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reservedBy'])
         && (
           (publicConfig().studyOpen == true && me().status == 'enrollment'
+            && resource.data.participantNumber <= publicConfig().recruitment.capacity
             && me().get('recruitmentVersion', '') == resource.data.version
             && !('reservedBy' in resource.data)
             && request.resource.data.reservedBy == request.auth.uid

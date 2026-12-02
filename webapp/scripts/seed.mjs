@@ -5,21 +5,19 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { randomBytes, createHash } from 'node:crypto';
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
-import { getFirestore, doc, getDoc, writeBatch, runTransaction, setDoc } from 'firebase/firestore';
-import { blockList, recruitmentBlock, recruitmentBlockSize } from './blocks.mjs';
+import { getFirestore, doc, getDoc, writeBatch, setDoc } from 'firebase/firestore';
+import { blockList } from './blocks.mjs';
+import { prepareRecruitment } from '../src/study/recruitment.mjs';
 
 const path = (p) => new URL(`../${p}`, import.meta.url);
 const read = (p) => readFileSync(path(p), 'utf8');
 const config = JSON.parse(read('firebase-config.json'));
 const reviewed = JSON.parse(read('content/reviewed-claims.json'));
 const reviewOnly = process.argv.includes('--reviewed-answer-keys');
-const prepareRecruitment = process.argv.includes('--prepare-recruitment');
-const recruitment = JSON.parse(read('content/recruitment-plan.json'));
+const prepareNumbers = process.argv.includes('--prepare-recruitment');
 const requested = process.argv.find((arg) => arg.startsWith('--participants='));
-const capacity = requested ? Number(requested.slice('--participants='.length)) : recruitment.defaultParticipants;
-if (prepareRecruitment && (!Number.isSafeInteger(capacity) || capacity < recruitmentBlockSize || capacity % recruitmentBlockSize !== 0))
-  throw new Error(`Set --participants to a positive multiple of ${recruitmentBlockSize}.`);
-if (prepareRecruitment && reviewOnly) throw new Error('Run recruitment preparation and answer-key updates separately.');
+const capacity = requested ? Number(requested.slice('--participants='.length)) : undefined;
+if (prepareNumbers && reviewOnly) throw new Error('Run recruitment preparation and answer-key updates separately.');
 const email = `researcher@${config.projectId}.web.app`;
 const app = initializeApp(config);
 const auth = getAuth(app);
@@ -30,7 +28,7 @@ if (existsSync(path('ADMIN_LOGIN.txt'))) {
   password = read('ADMIN_LOGIN.txt').match(/password: (\S+)/)[1];
   await signInWithEmailAndPassword(auth, email, password);
 } else {
-  if (reviewOnly || prepareRecruitment) throw new Error('The existing researcher login is required.');
+  if (reviewOnly || prepareNumbers) throw new Error('The existing researcher login is required.');
   password = randomBytes(12).toString('base64url');
   await createUserWithEmailAndPassword(auth, email, password);
   writeFileSync(path('ADMIN_LOGIN.txt'), `url: https://${config.projectId}.web.app/admin\npassword: ${password}\n`, { mode: 0o600 });
@@ -51,31 +49,9 @@ if (reviewOnly) {
   console.log(`Updated ${originals.length} reviewed debrief answers.`);
   process.exit(0);
 }
-if (prepareRecruitment) {
-  const db = getFirestore(app);
-  const publicRef = doc(db, 'config', 'public');
-  const reserve = Object.keys(reviewed).filter((id) => !recruitment.claimIds.includes(id));
-  if (recruitment.claimIds.length !== 3 || new Set(recruitment.claimIds).size !== 3
-    || recruitment.claimIds.some((id) => !reviewed[id])) throw new Error('Choose three distinct reviewed claims.');
-  let prepared = 0;
-  while (prepared < capacity) {
-    prepared = await runTransaction(db, async (tx) => {
-      const pub = (await tx.get(publicRef)).data();
-      if (!Array.isArray(pub?.claimIds) || [...recruitment.claimIds, ...reserve].some((id) => !pub.claimIds.includes(id)))
-        throw new Error('Seed the reviewed claim content before preparing recruitment.');
-      const current = pub.recruitment;
-      if (current && (current.version !== recruitment.version || JSON.stringify(current.claimIds) !== JSON.stringify(recruitment.claimIds)))
-        throw new Error('A different recruitment schedule is already published.');
-      const existing = current?.capacity ?? 0;
-      if (existing >= capacity) return existing;
-      for (const assignment of recruitmentBlock(existing + 1, recruitment.claimIds, reserve)) {
-        tx.set(doc(db, 'recruitmentAssignments', String(assignment.participantNumber)), { ...assignment, version: recruitment.version });
-      }
-      tx.update(publicRef, { recruitment: { version: recruitment.version, claimIds: recruitment.claimIds, capacity: existing + recruitmentBlockSize } });
-      return existing + recruitmentBlockSize;
-    });
-  }
-  console.log(`Prepared ${prepared} participant numbers in completed assignment blocks.`);
+if (prepareNumbers) {
+  const schedule = await prepareRecruitment(getFirestore(app), capacity);
+  console.log(`Prepared ${schedule.capacity} participant numbers in completed assignment blocks.`);
   process.exit(0);
 }
 writeFileSync(path('firestore.rules'), read('firestore.rules.template').replace('__ADMIN_UID__', auth.currentUser.uid));
