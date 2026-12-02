@@ -7,6 +7,8 @@ service cloud.firestore {
     function joined() { return signedIn() && exists(mePath()); }
     function me() { return get(mePath()).data; }
     function counterPath() { return /databases/$(db)/documents/config/counter; }
+    function publicConfig() { return get(/databases/$(db)/documents/config/public).data; }
+    function recruitmentPath(n) { return /databases/$(db)/documents/recruitmentAssignments/$(string(n)); }
     function ended(s) { return s in ['debrief', 'done', 'withdrawn']; }
 
     match /{document=**} { allow read, write: if isAdmin(); }
@@ -26,6 +28,21 @@ service cloud.firestore {
 
     // 자기가 잡은 슬롯의 조건만 읽을 수 있다
     match /slots/{n} { allow get: if joined() && 'slot' in me() && string(me().slot) == n; }
+    match /recruitmentAssignments/{n} {
+      allow get: if joined() && resource.data.get('reservedBy', '') == request.auth.uid;
+      allow update: if joined()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reservedBy'])
+        && (
+          (publicConfig().studyOpen == true && me().status == 'enrollment'
+            && me().get('recruitmentVersion', '') == resource.data.version
+            && !('reservedBy' in resource.data)
+            && request.resource.data.reservedBy == request.auth.uid
+            && getAfter(mePath()).data.participantNumber == resource.data.participantNumber)
+          || (resource.data.get('reservedBy', '') == request.auth.uid
+            && request.resource.data.reservedBy == 'withdrawn'
+            && getAfter(mePath()).data.status == 'withdrawn')
+        );
+    }
     match /moderator/{c} { allow get: if joined() && me().get('condition', '') == c; }
     match /claims/{id} { allow get: if joined(); }
     // 정답은 디브리핑 단계부터. 디브리핑에 들어가면 응답 단계로 되돌아갈 수 없다.
@@ -39,29 +56,71 @@ service cloud.firestore {
       function slotOk() {
         return unchanged('slot') || (
           !('slot' in resource.data)
+          && !('recruitmentVersion' in resource.data)
           && resource.data.isTest == false
           && resource.data.status == 'assign'
           && request.resource.data.slot == get(counterPath()).data.next
           && getAfter(counterPath()).data.next == request.resource.data.slot + 1);
       }
+      function assignedByNumber() {
+        let number = resource.data.get('participantNumber', 0);
+        let plan = get(recruitmentPath(number)).data;
+        return resource.data.status == 'enrollment' && request.resource.data.status == 'instructions'
+          && number > 0 && plan.reservedBy == request.auth.uid && plan.version == resource.data.recruitmentVersion
+          && request.resource.data.condition == plan.condition
+          && request.resource.data.plannedClaimIds == plan.plannedClaimIds
+          && request.resource.data.order == plan.order;
+      }
       function conditionOk() {
         return unchanged('condition') || (
           !('condition' in resource.data) && (
             (resource.data.isTest == true && request.resource.data.condition in ['neutral', 'pro_participant', 'pro_debater'])
-            || (resource.data.isTest == false && 'slot' in resource.data
+            || ('recruitmentVersion' in resource.data && assignedByNumber())
+            || (resource.data.isTest == false && !('recruitmentVersion' in resource.data) && 'slot' in resource.data
                 && request.resource.data.condition == get(/databases/$(db)/documents/slots/$(string(resource.data.slot))).data.condition)));
+      }
+      function validBackground(profile) {
+        return profile is map && profile.keys().hasOnly(['age', 'aiUse', 'englishComfort'])
+          && profile.age is int && profile.age >= 19 && profile.age <= 125
+          && profile.aiUse in ['', 'never', 'less-than-weekly', 'weekly', 'daily']
+          && profile.englishComfort in ['', 1, 2, 3, 4, 5];
+      }
+      function profileOk() {
+        let number = request.resource.data.get('participantNumber', 0);
+        return (unchanged('participantNumber') && unchanged('background'))
+          || (resource.data.status == 'enrollment' && request.resource.data.status == 'enrollment'
+            && !('participantNumber' in resource.data) && number is int && number > 0
+            && validBackground(request.resource.data.background)
+            && getAfter(recruitmentPath(number)).data.reservedBy == request.auth.uid)
+          || (request.resource.data.status == 'withdrawn'
+            && !request.resource.data.keys().hasAny(['participantNumber', 'background'])
+            && getAfter(recruitmentPath(resource.data.participantNumber)).data.reservedBy == 'withdrawn');
+      }
+      function enrollmentStateOk() {
+        return !('recruitmentVersion' in resource.data)
+          || (request.resource.data.status == 'withdrawn' && !('plannedClaimIds' in request.resource.data))
+          || ((resource.data.status != 'enrollment' || request.resource.data.status in ['enrollment', 'debrief'])
+            && unchanged('plannedClaimIds') && unchanged('order'))
+          || (resource.data.status == 'enrollment' && request.resource.data.status == 'instructions' && assignedByNumber());
       }
 
       allow get: if own();
       allow create: if own()
-        && request.resource.data.status == 'instructions'
         && request.resource.data.isTest is bool
-        && !request.resource.data.keys().hasAny(['slot', 'condition'])
-        && (request.resource.data.isTest == true
-            || get(/databases/$(db)/documents/config/public).data.studyOpen == true);
+        && !request.resource.data.keys().hasAny(['slot', 'condition', 'participantNumber', 'background', 'plannedClaimIds'])
+        && (
+          (request.resource.data.isTest == true && request.resource.data.status == 'instructions'
+            && !('recruitmentVersion' in request.resource.data))
+          || (request.resource.data.isTest == false && publicConfig().studyOpen == true
+            && ((request.resource.data.status == 'enrollment' && request.resource.data.agentMode == 'live'
+                && request.resource.data.recruitmentVersion == publicConfig().recruitment.version
+                && publicConfig().recruitment.capacity > 0 && request.resource.data.order == [])
+              || (request.resource.data.status == 'instructions' && !('recruitment' in publicConfig())
+                && !('recruitmentVersion' in request.resource.data))))
+        );
       allow update: if own()
         && unchanged('isTest') && unchanged('createdAt') && unchanged('code')
-        && slotOk() && conditionOk()
+        && unchanged('recruitmentVersion') && slotOk() && conditionOk() && profileOk() && enrollmentStateOk()
         && (!ended(resource.data.status) || ended(request.resource.data.status));
 
       match /messages/{mid} {

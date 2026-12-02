@@ -2,17 +2,18 @@
 import { signInAnonymously } from 'firebase/auth';
 import {
   arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocFromServer, getDocs, runTransaction,
-  serverTimestamp, setDoc, updateDoc, type Firestore,
+  serverTimestamp, setDoc, updateDoc, writeBatch, type Firestore,
 } from 'firebase/firestore';
 import { connect } from '../firebase';
 import { opposite, ROUNDS, shuffle, stanceOf, type AgentMode, type Claim, type Condition, type Initial, type InputMode, type Msg, type PublicAnswer, type Answer, type JointAnswer, type Side } from '../logic';
 import protocol from '../../content/factual-protocol.json';
 import literatureSurveys from '../../content/literature-surveys.json';
+import recruitment from '../../content/recruitment-plan.json';
 
 export const AGENT_MODE: AgentMode = import.meta.env.VITE_AGENT_MODE === 'live' ? 'live' : 'scripted';
 const agentBase = (import.meta.env.VITE_AGENT_API_BASE ?? '').replace(/\/$/, '');
 
-export type Status = 'instructions' | 'initial' | 'assign' | 'rounds' | 'check' | 'trust' | 'communication' | 'comment' | 'debrief' | 'done' | 'withdrawn';
+export type Status = 'enrollment' | 'instructions' | 'initial' | 'assign' | 'rounds' | 'check' | 'trust' | 'communication' | 'comment' | 'debrief' | 'done' | 'withdrawn';
 export type Step = 'discuss' | 'public' | 'publicReveal' | 'joint' | 'private' | 'ratings';
 export interface Trial {
   claimId: string;
@@ -35,6 +36,10 @@ export interface Participant {
   status: Status;
   contentVersion: string;
   surveyVersion?: string;
+  recruitmentVersion?: string;
+  participantNumber?: number;
+  background?: ParticipantBackground;
+  plannedClaimIds?: string[];
   agentMode?: AgentMode;
   protocolVersion?: string;
   timingMode?: 'fast' | 'real';
@@ -55,7 +60,16 @@ export interface Participant {
   exitedEarly?: boolean;
   dataChoice?: 'keep' | 'withdraw';
 }
-export interface PublicConfig { studyOpen: boolean; claimIds: string[]; contentVersion: string; researcher?: string; contact?: string; irb?: string }
+export interface PublicConfig {
+  studyOpen: boolean; claimIds: string[]; contentVersion: string; researcher?: string; contact?: string; irb?: string;
+  recruitment?: { version: string; capacity: number };
+}
+export interface ParticipantBackground {
+  age: number;
+  aiUse: '' | 'never' | 'less-than-weekly' | 'weekly' | 'daily';
+  englishComfort: number | '';
+}
+type RecruitmentAssignment = { condition: Condition; plannedClaimIds: string[]; order: string[] };
 export interface Question { id: string; text: string; low?: string; high?: string }
 export interface Surveys { round: Question[]; trust: Question[]; communication: Question[] }
 
@@ -73,10 +87,15 @@ export function discussionTiming(p: Pick<Participant, 'protocolVersion' | 'isTes
 export const eligibleClaimIds = (config: PublicConfig) => AGENT_MODE === 'live'
   ? config.claimIds.filter((id) => protocol.reviewedClaimIds.includes(id)) : config.claimIds;
 
+export function recruitmentCapacity(config: PublicConfig) {
+  return config.recruitment?.version === recruitment.version ? config.recruitment.capacity : 0;
+}
+
 export function createStore(isTest: boolean, forced: Condition | null) {
   const { auth, db } = connect(isTest ? 'test' : 'main');
   const uid = () => auth.currentUser!.uid;
   const me = () => doc(db, 'participants', uid());
+  const recruitmentSlot = (number: number) => doc(db, 'recruitmentAssignments', String(number));
   const read = async <T,>(db: Firestore, col: string, id: string) => (await getDoc(doc(db, col, id))).data() as T;
 
   /** 여러 명이 동시에 배정받으면 밀린 쪽은 규칙에서 거절되므로, 잠시 뒤 다시 시도한다. */
@@ -115,12 +134,15 @@ export function createStore(isTest: boolean, forced: Condition | null) {
     closing: async (c: Condition) => (await read<{ closing: string }>(db, 'moderator', c)).closing,
 
     async join(config: PublicConfig, mode: InputMode) {
+      if (!isTest && (!config.studyOpen || AGENT_MODE !== 'live' || !recruitmentCapacity(config)))
+        throw new Error('The real study is not open for enrollment.');
       const claims = eligibleClaimIds(config);
       if (claims.length < 3) throw new Error('Not enough study claims are available.');
       const p = {
         isTest,
         code: Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join(''),
-        status: 'instructions' as Status,
+        status: (isTest ? 'instructions' : 'enrollment') as Status,
+        ...(isTest ? {} : { recruitmentVersion: recruitment.version }),
         contentVersion: config.contentVersion,
         surveyVersion: literatureSurveys.version,
         agentMode: AGENT_MODE,
@@ -131,7 +153,7 @@ export function createStore(isTest: boolean, forced: Condition | null) {
         initialDiscussionMode: mode,
         discussionMode: mode,
         discussionModeChanges: [],
-        order: shuffle(claims),
+        order: isTest ? shuffle(claims) : [],
         initial: [],
         round: 0,
         trials: {},
@@ -155,6 +177,43 @@ export function createStore(isTest: boolean, forced: Condition | null) {
       const initial: Initial[] = claimIds.map((claimId) => ({ claimId, answer: Math.random() < 0.5 ? 'true' : 'false', lean: null, confidence: 4, reason: '(demo)', at: Date.now() }));
       await this.update({ initial, claimIds, status: 'assign' });
       await this.assign();
+    },
+
+    async enroll(participantNumber?: number, background?: ParticipantBackground) {
+      const initial = (await getDocFromServer(me())).data() as Participant;
+      if (initial.status !== 'enrollment') return;
+      let number = initial.participantNumber;
+      if (number === undefined) {
+        if (participantNumber === undefined || !background) throw new Error('Enter your participant number and age.');
+        const batch = writeBatch(db);
+        batch.update(me(), { participantNumber, background, updatedAt: serverTimestamp() });
+        batch.update(recruitmentSlot(participantNumber), { reservedBy: uid() });
+        try {
+          await batch.commit();
+          number = participantNumber;
+        } catch (error) {
+          // A concurrent submission or a lost response may have already saved the number.
+          const existing = (await getDocFromServer(me())).data() as Participant;
+          if (existing.status !== 'enrollment') return;
+          if (existing.participantNumber === undefined) {
+            const code = (error as { code?: string }).code;
+            if (code === 'permission-denied' || code === 'not-found')
+              throw new Error('This participant number is unavailable. Check the number from the research team.');
+            throw error;
+          }
+          number = existing.participantNumber;
+        }
+      }
+      const assignment = (await getDocFromServer(recruitmentSlot(number))).data() as RecruitmentAssignment | undefined;
+      if (!assignment) throw new Error('Your study assignment could not be loaded. Please try again.');
+      await updateDoc(me(), {
+        condition: assignment.condition,
+        plannedClaimIds: assignment.plannedClaimIds,
+        order: assignment.order,
+        status: 'instructions',
+        assignedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
     },
 
     update: (patch: Record<string, unknown>) => updateDoc(me(), { ...patch, updatedAt: serverTimestamp() }),
@@ -238,6 +297,7 @@ export function createStore(isTest: boolean, forced: Condition | null) {
     async assign() {
       const p = (await getDocFromServer(me())).data() as Participant;
       if (!p.condition) {
+        if (p.recruitmentVersion) throw new Error('Finish enrollment to receive a study assignment.');
         let condition: Condition;
         if (isTest) {
           condition = forced ?? shuffle<Condition>(['neutral', 'pro_participant', 'pro_debater'])[0];
@@ -276,10 +336,15 @@ export function createStore(isTest: boolean, forced: Condition | null) {
 
     /** 데이터 철회: 대화와 응답을 삭제하고 빈 기록만 남긴다. */
     async withdraw() {
+      const p = (await getDocFromServer(me())).data() as Participant;
       const msgs = await getDocs(collection(db, 'participants', uid(), 'messages'));
       await Promise.all(msgs.docs.map((d) => deleteDoc(d.ref)));
-      const gone = ['order', 'initial', 'claimIds', 'trials', 'manipulationCheck', 'trust', 'communication', 'comment', 'initialDiscussionMode', 'discussionMode', 'discussionModeChanges'];
-      await updateDoc(me(), { ...Object.fromEntries(gone.map((k) => [k, deleteField()])), status: 'withdrawn', dataChoice: 'withdraw', updatedAt: serverTimestamp() });
+      const gone = ['order', 'initial', 'claimIds', 'trials', 'manipulationCheck', 'trust', 'communication', 'comment',
+        'initialDiscussionMode', 'discussionMode', 'discussionModeChanges', 'participantNumber', 'background', 'plannedClaimIds'];
+      const batch = writeBatch(db);
+      batch.update(me(), { ...Object.fromEntries(gone.map((k) => [k, deleteField()])), status: 'withdrawn', dataChoice: 'withdraw', updatedAt: serverTimestamp() });
+      if (p.participantNumber !== undefined) batch.update(recruitmentSlot(p.participantNumber), { reservedBy: 'withdrawn' });
+      await batch.commit();
     },
   };
 }

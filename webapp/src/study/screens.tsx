@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { getDocs, query, where } from 'firebase/firestore';
 import { acceptedClaims, between, ROUNDS, type Answer, type Claim, type InputMode, type JointAnswer, type Msg, type PublicAnswer, type Side, type Timing } from '../logic';
-import { AGENT_MODE, type Participant, type PublicConfig, type Question, type Store, type Surveys } from './data';
+import { AGENT_MODE, recruitmentCapacity, type Participant, type ParticipantBackground, type PublicConfig, type Question, type Store, type Surveys } from './data';
 import { SoundCheck } from './SoundCheck';
 import { Bullets, Button, Card, Choices, Icon, Scale, Steps } from './ui';
 import { DiscussionModeChoice } from './DiscussionModeChoice';
@@ -10,7 +10,7 @@ import protocol from '../../content/factual-protocol.json';
 export function Consent({ store, config, mode, onModeChange }: { store: Store; config: PublicConfig; mode: InputMode; onModeChange: (mode: InputMode) => void }) {
   const [adult, setAdult] = useState(false);
   const [agree, setAgree] = useState(false);
-  if (!config.studyOpen && !store.isTest)
+  if (!store.isTest && (!config.studyOpen || AGENT_MODE !== 'live' || !recruitmentCapacity(config)))
     return <Card><h1>This study is not open yet</h1><p>Please check back later or contact the researcher who sent you this link.</p></Card>;
   return (
     <Card>
@@ -30,7 +30,8 @@ export function Consent({ store, config, mode, onModeChange }: { store: Store; c
         <li>Your answers and discussion messages are saved as text and used for research. We do not store audio recordings.</li>
         <li>If you use voice mode, your browser may send audio to its maker’s speech service (for example Google, Microsoft or Apple) to turn it into text.</li>
         {AGENT_MODE === 'live' && <li>Your discussion text and the claim are processed by OpenAI to support the discussion. In voice mode, spoken responses use your browser’s speech service.</li>}
-        <li>We do not ask for your name or contact details. Do not say or type personal information.</li>
+        {!store.isTest && <li>The research team collects your study participant number, age, and any optional background answers to organize and interpret the study data.</li>}
+        <li>Keep names and contact details out of the discussion.</li>
         <li>Taking part is voluntary. You may leave at any time using “Leave study”, and you may ask for your data to be deleted at the end.</li>
         <li>The study involves no more than minimal risk. You will receive further information when it ends.</li>
       </ul>
@@ -47,6 +48,67 @@ export function Consent({ store, config, mode, onModeChange }: { store: Store; c
         <Button disabled={!adult || !agree} onClick={() => store.join(config, mode)}>Start the study <Icon name="arrow" /></Button>
         <span className="muted">{adult && agree ? '' : 'Tick both boxes to start.'}</span>
       </div>
+    </Card>
+  );
+}
+
+export function Enrollment({ store, participant, config, prefilledNumber }: {
+  store: Store; participant: Participant; config: PublicConfig; prefilledNumber: string;
+}) {
+  const [numberText, setNumber] = useState(prefilledNumber);
+  const [ageText, setAge] = useState('');
+  const [aiUse, setAiUse] = useState<ParticipantBackground['aiUse']>('');
+  const [englishComfort, setEnglishComfort] = useState<ParticipantBackground['englishComfort']>('');
+  const [error, setError] = useState('');
+  const number = Number(numberText);
+  const age = Number(ageText);
+  const capacity = recruitmentCapacity(config);
+  const reserved = participant.participantNumber !== undefined;
+  const validNumber = /^\d+$/u.test(numberText) && number >= 1 && number <= capacity;
+  const validAge = /^\d+$/u.test(ageText) && age >= 19 && age <= 125;
+
+  async function submit() {
+    setError('');
+    try {
+      if (reserved) await store.enroll();
+      else await store.enroll(number, { age, aiUse, englishComfort });
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : '';
+      setError(message.startsWith('This participant number is unavailable') ? message
+        : 'Your enrollment could not be saved. Check your connection and try again.');
+    }
+  }
+
+  return (
+    <Card>
+      <h1>Participant number and background</h1>
+      {reserved ? <p>Participant number <b>{participant.participantNumber}</b> is saved. Continue to load your study assignment.</p> : (
+        <>
+          <label className="field">Participant number
+            <input inputMode="numeric" value={numberText} onChange={(e) => setNumber(e.target.value.trim())} autoComplete="off" />
+            <small>Enter the study number provided by the research team.</small>
+          </label>
+          <label className="field">Age in years
+            <input inputMode="numeric" value={ageText} onChange={(e) => setAge(e.target.value.trim())} autoComplete="off" />
+            <small>You must be at least 19 to participate.</small>
+          </label>
+          <label className="field">How often do you use generative AI tools such as ChatGPT? (optional)
+            <select value={aiUse} onChange={(e) => setAiUse(e.target.value as ParticipantBackground['aiUse'])}>
+              <option value="">Prefer not to answer</option><option value="never">Never</option>
+              <option value="less-than-weekly">Less than once a week</option><option value="weekly">Weekly</option><option value="daily">Daily</option>
+            </select>
+          </label>
+          <label className="field">How comfortable are you discussing a topic in English? (optional)
+            <select value={englishComfort} onChange={(e) => setEnglishComfort(e.target.value === '' ? '' : Number(e.target.value))}>
+              <option value="">Prefer not to answer</option><option value="1">Very uncomfortable</option>
+              <option value="2">Somewhat uncomfortable</option><option value="3">Neither comfortable nor uncomfortable</option>
+              <option value="4">Somewhat comfortable</option><option value="5">Very comfortable</option>
+            </select>
+          </label>
+        </>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+      <Button disabled={!reserved && (!validNumber || !validAge)} onClick={submit}>Continue</Button>
     </Card>
   );
 }
@@ -72,8 +134,11 @@ export function Instructions({ store, mode, discussionMinutes, timeline = false 
 
 export function InitialJudgment({ store, p }: { store: Store; p: Participant }) {
   const timeline = p.protocolVersion === protocol.version;
-  const index = p.initial.length;
-  const claimId = p.order[index];
+  const planned = p.plannedClaimIds?.[p.round];
+  const attempted = new Set(p.initial.map(({ claimId }) => claimId));
+  const claimId = planned ? (attempted.has(planned)
+    ? p.order.find((id) => !p.plannedClaimIds?.includes(id) && !attempted.has(id)) : planned)
+    : p.order[p.initial.length];
   const done = acceptedClaims(p.initial).length;
   const [claim, setClaim] = useState<Claim | null>(null);
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -103,7 +168,7 @@ export function InitialJudgment({ store, p }: { store: Store; p: Participant }) 
     const accepted = acceptedClaims(initial);
     if (timeline) {
       if (accepted.length <= p.round) return store.update({ initial });
-      if (!p.condition) return store.update({ initial, claimIds: accepted, status: 'assign' });
+      if (p.round === 0 && !p.trials.t0) return store.update({ initial, claimIds: accepted, status: 'assign' });
       return store.update({ initial, claimIds: accepted, status: 'rounds', [`trials.t${p.round}`]: {
         claimId, step: 'discuss', startedAt: Date.now(), ...(p.discussionMode ? { discussionMode: p.discussionMode } : {}),
       } });

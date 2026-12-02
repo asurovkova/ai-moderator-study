@@ -79,6 +79,22 @@ Requires Node 22.12+ or Node 24 and the locked npm dependencies.
 
 Local tests use the existing Firebase project and create records flagged `isTest`; they are not a separate database. Automated unit tests use mocks and do not write to Firebase or call OpenAI. Do not run seed, wipe, or deploy commands as part of an agent smoke test.
 
+## Real participant enrollment
+
+Use the real-study URL without `test=1`. After consent, participants enter the study number provided by the research team and their age. AI tool use and comfort discussing a topic in English are optional. The researcher dashboard can export individualized participant links that prefill the number.
+
+The [recruitment plan](content/recruitment-plan.json) starts with 27 numbers. Each number reserves one assignment in Firestore. Each participant receives one moderator stance and three factual claims. The three cyclic claim orders occur equally often within each stance. With 27 completed sessions on their planned assignments, there are nine participants per stance and three per stance–order combination. Use the reserve claims when a participant remains unsure without a lean, then return to the planned claim in the next position. The trial CSV identifies reserve substitutions.
+
+Configure the live frontend and backend, publish the recruitment Firestore rules, and prepare the numbered assignments before opening the study in the researcher dashboard:
+
+```sh
+npm run seed -- --account-only
+npx firebase-tools deploy --only firestore:rules
+npm run seed -- --prepare-recruitment --participants=27
+```
+
+The preparation command requires the existing researcher login. It creates complete randomized blocks of nine and keeps previously issued assignments when capacity increases.
+
 ## Hosting and data
 
 The existing Firebase Hosting deployment is static. It cannot keep an OpenAI key secret or run this Node server. Nothing here enables Firebase billing or deploys a backend.

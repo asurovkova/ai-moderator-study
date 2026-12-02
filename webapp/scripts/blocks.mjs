@@ -16,3 +16,22 @@ export function blockList(n, rand = (max) => randomInt(max)) {
   }
   return out;
 }
+
+export const recruitmentBlockSize = CONDITIONS.length * 3;
+
+export function recruitmentBlock(firstNumber, primary, reserve, rand = randomInt) {
+  const assignments = CONDITIONS.flatMap((condition) =>
+    primary.map((_, row) => ({
+      condition,
+      plannedClaimIds: [...primary.slice(row), ...primary.slice(0, row)],
+    })));
+  for (let index = assignments.length - 1; index > 0; index -= 1) {
+    const next = rand(index + 1);
+    [assignments[index], assignments[next]] = [assignments[next], assignments[index]];
+  }
+  return assignments.map((assignment, index) => ({
+    participantNumber: firstNumber + index,
+    ...assignment,
+    order: [...assignment.plannedClaimIds, ...reserve],
+  }));
+}

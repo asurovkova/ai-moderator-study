@@ -9,6 +9,7 @@ import { discussionTiming } from '../src/study/data';
 import realSurveys from '../content/surveys.json';
 import literatureSurveys from '../content/literature-surveys.json';
 import protocol from '../content/factual-protocol.json';
+import recruitment from '../content/recruitment-plan.json';
 
 const state = vi.hoisted(() => ({
   participant: null, store: null, listeners: new Set(), messages: new Map(), supported: true, saved: 'voice', condition: 'neutral', surveySet: null, agentMode: 'live',
@@ -43,7 +44,7 @@ vi.mock('../src/study/voice', () => ({
   useMicLevel: () => ({ level: 0, start: state.meterStart, stop: () => {} }),
 }));
 
-const config = { studyOpen: true, contentVersion: 'test', claimIds: ['c0', 'c1', 'c2'] };
+const config = { studyOpen: true, contentVersion: 'test', claimIds: ['c0', 'c1', 'c2'], recruitment: { version: recruitment.version, capacity: 27 } };
 const surveys = {
   round: [{ id: 'pressure', text: 'I felt pressure to agree.' }],
   trust: [{ id: 'trust', text: 'I trusted the moderator.' }],
@@ -140,6 +141,51 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('typed study experience', () => {
+  it('validates the real participant number and age before sending the background form', async () => {
+    await state.store.join(config, 'text');
+    await state.store.update({ status: 'enrollment', isTest: false, recruitmentVersion: recruitment.version });
+    state.store.enroll = vi.fn(async (participantNumber, background) => {
+      await state.store.update({ status: 'instructions', participantNumber, background });
+    }).mockRejectedValueOnce(new Error('This participant number is unavailable. Check the number from the research team.'));
+    await load();
+    expect(screen.getByRole('heading', { name: 'Participant number and background' })).toBeTruthy();
+    const number = screen.getByRole('textbox', { name: /Participant number/ });
+    const age = screen.getByRole('textbox', { name: /Age in years/ });
+    const next = () => screen.getByRole('button', { name: 'Continue', exact: true });
+    await type(number, '28');
+    await type(age, '25');
+    expect(next().disabled).toBe(true);
+    await type(number, '1');
+    await type(age, '18');
+    expect(next().disabled).toBe(true);
+    await type(age, '25');
+    await click(next());
+    expect(screen.getByRole('alert').textContent).toContain('participant number is unavailable');
+    await type(number, '2');
+    await click(next());
+    expect(state.store.enroll).toHaveBeenLastCalledWith(2, { age: 25, aiUse: '', englishComfort: '' });
+    expect(screen.getByRole('heading', { name: 'How the study works' })).toBeTruthy();
+  });
+
+  it('uses a reserve at the same round and returns to the next planned claim', async () => {
+    await state.store.join(config, 'text');
+    await state.store.update({ status: 'initial', protocolVersion: protocol.version, condition: 'pro_debater',
+      order: ['c0', 'c1', 'c2', 'reserve'], plannedClaimIds: ['c0', 'c1', 'c2'] });
+    await load();
+    expect(screen.getByRole('heading', { name: 'Test claim c0.' })).toBeTruthy();
+    await choose('Don’t know');
+    await choose('I remain unsure');
+    await choose('4');
+    await click(screen.getByRole('button', { name: 'Submit privately' }));
+    expect(screen.getByRole('heading', { name: 'Test claim reserve.' })).toBeTruthy();
+    await choose('True');
+    await choose('5');
+    await click(screen.getByRole('button', { name: 'Submit privately' }));
+    expect(state.participant).toMatchObject({ status: 'assign', claimIds: ['reserve'] });
+    await act(async () => { await state.store.update({ status: 'initial', round: 1 }); });
+    expect(screen.getByRole('heading', { name: 'Test claim c1.' })).toBeTruthy();
+  });
+
   it('presents and saves the versioned 12-item trust and 11-item communication blocks after discussion', async () => {
     state.surveySet = realSurveys;
     await state.store.join(config, 'text');

@@ -82,6 +82,7 @@ export default function Study() {
   if (error) body = <Card><h1>Something went wrong</h1><p>Please check your connection and reload the page.</p></Card>;
   else if (!base || p === undefined) body = <Card><p>Loading…</p></Card>;
   else if (p === null) body = <S.Consent store={store} config={base.config} mode={mode} onModeChange={(m) => void changeMode(m)} />;
+  else if (p.status === 'enrollment') body = <S.Enrollment store={store} participant={p} config={base.config} prefilledNumber={params.get('participant') ?? ''} />;
   else if (p.status === 'instructions') body = <S.Instructions store={store} mode={mode} discussionMinutes={discussionWindow && discussionWindow.durationMs / 60_000} timeline={timeline} />;
   else if (p.status === 'initial') body = <S.InitialJudgment store={store} p={p} />;
   else if (p.status === 'assign') body = <S.Matching store={store} timing={timing} mode={mode} onModeChange={(m) => void changeMode(m)} />;
@@ -114,7 +115,7 @@ export default function Study() {
         {canLeave ? <button type="button" className="link" onClick={() => setLeaving(true)}>Leave study</button> : <span />}
       </header>
       <main>
-        {canLeave && !leaving && <div className="study-format">
+        {canLeave && !leaving && p?.status !== 'enrollment' && <div className="study-format">
           <DiscussionModeChoice mode={mode} onChange={(m) => void changeMode(m)} disabled={savingMode} />
           {modeError && <p className="error" role="alert">{modeError}</p>}
         </div>}

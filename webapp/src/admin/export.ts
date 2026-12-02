@@ -9,6 +9,7 @@ export type Key = Record<string, { truth: boolean; textKo?: string }>;
 const iso = (ms?: number) => (ms ? new Date(ms).toISOString() : '');
 const base = (p: Row) => ({
   participant: p.code, is_test: p.isTest, condition: p.condition ?? '', status: p.status,
+  participant_number: p.participantNumber ?? '', recruitment_version: p.recruitmentVersion ?? '',
   exited_early: !!p.exitedEarly, content_version: p.contentVersion, agent_mode: p.agentMode ?? 'scripted',
   protocol_version: p.protocolVersion ?? '', timing_mode: p.timingMode ?? '',
   initial_discussion_mode: p.initialDiscussionMode ?? '', discussion_mode: p.discussionMode ?? '',
@@ -17,14 +18,17 @@ const base = (p: Row) => ({
 /** 라운드당 1행 (long format) */
 export function trialRows(ps: Row[], key: Key) {
   return ps.flatMap((p) => Object.entries(p.trials ?? {}).sort().map(([k, t]) => {
+    const round = Number(k.slice(1));
     const init = p.initial.find((i) => i.claimId === t.claimId)!;
     const stance = stanceOf(init)!;
     const truth = key[t.claimId]?.truth;
     return {
       ...base(p),
-      round: Number(k.slice(1)) + 1,
+      round: round + 1,
       round_discussion_mode: t.discussionMode ?? '',
       claim_id: t.claimId,
+      planned_claim_id: p.plannedClaimIds?.[round] ?? '',
+      used_reserve_claim: p.plannedClaimIds?.[round] ? t.claimId !== p.plannedClaimIds[round] : '',
       claim_truth: truth,
       initial_answer: init.answer,
       initial_lean: init.lean ?? '',
@@ -76,6 +80,10 @@ export function participantRows(ps: Row[], surveys: Surveys) {
   }));
   return ps.map((p) => ({
     ...base(p),
+    age: p.background?.age ?? '',
+    ai_use_frequency: p.background?.aiUse ?? '',
+    english_discussion_comfort: p.background?.englishComfort ?? '',
+    planned_claim_order: p.plannedClaimIds ? JSON.stringify(p.plannedClaimIds) : '',
     created_at: p.createdAt?.toDate().toISOString() ?? '',
     data_choice: p.dataChoice ?? '',
     discussion_mode_changes: JSON.stringify(p.discussionModeChanges ?? []),
