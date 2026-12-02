@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONDITIONS, recruitmentBlock, recruitmentBlockSize } from '../src/study/recruitment.mjs';
+import { CONDITIONS, plannedRecruitmentBlock, recruitmentBlock, recruitmentBlockSize } from '../src/study/recruitment.mjs';
 import plan from '../content/recruitment-plan.json';
 import protocol from '../content/factual-protocol.json';
 
@@ -34,11 +34,14 @@ describe('numbered within-subjects recruitment schedule', () => {
     expect(rows.every((row) => new Set(row.order).size === protocol.reviewedClaimIds.length)).toBe(true);
   });
 
-  it('balances position and claim-to-stance pairing across exactly 50 participant numbers', () => {
+  it('reproduces a keyed schedule while balancing position and claim-to-stance pairing across 50 numbers', async () => {
     const target = plan.expandedParticipants;
-    const rows = Array.from({ length: Math.ceil(target / recruitmentBlockSize) }, (_, i) =>
-      recruitmentBlock(i * recruitmentBlockSize + 1, plan.claimIds, [],
-        (max) => max - 1, (i + 1) * recruitmentBlockSize > target)).flat().slice(0, target);
+    const key = '0'.repeat(32);
+    const blocks = await Promise.all(Array.from({ length: Math.ceil(target / recruitmentBlockSize) }, (_, i) =>
+      plannedRecruitmentBlock(i * recruitmentBlockSize + 1, key)));
+    expect(await plannedRecruitmentBlock(1, key)).toEqual(blocks[0]);
+    expect(await plannedRecruitmentBlock(1, 'a'.repeat(32))).not.toEqual(blocks[0]);
+    const rows = blocks.flat().slice(0, target);
     expect(rows.map(({ participantNumber }) => participantNumber)).toEqual(
       Array.from({ length: 50 }, (_, index) => index + 1),
     );

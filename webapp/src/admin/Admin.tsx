@@ -48,6 +48,7 @@ function Dashboard() {
   const [preparing, setPreparing] = useState(false);
   const [recruitmentError, setRecruitmentError] = useState('');
   const [target, setTarget] = useState(recruitmentPlan.defaultParticipants);
+  const [scheduleKey, setScheduleKey] = useState('');
 
   const load = async () => {
     const [ps, key, surveys, pub] = await Promise.all([
@@ -113,7 +114,8 @@ function Dashboard() {
     setPreparing(true);
     setRecruitmentError('');
     try {
-      const recruitment = await prepareRecruitment(db, selectedCapacity);
+      const recruitment = await prepareRecruitment(db, selectedCapacity, scheduleKey);
+      setScheduleKey('');
       setConfig((current) => current && { ...current, recruitment });
     } catch (error) {
       setRecruitmentError(error instanceof Error ? error.message : 'Participant numbers could not be prepared.');
@@ -149,6 +151,9 @@ function Dashboard() {
                   <option value={recruitmentPlan.expandedParticipants}>{recruitmentPlan.expandedParticipants}</option>
                 </select>
               </label>
+              {capacity === 0 && <label className="field">배정 키 (선택)
+                <input autoComplete="off" disabled={preparing} value={scheduleKey} onChange={(e) => setScheduleKey(e.target.value)} />
+              </label>}
               <Button secondary disabled={preparing || capacity >= selectedCapacity} onClick={prepareNumbers}>
                 {preparing ? '배정표 준비 중…' : `참가자 번호 ${selectedCapacity}개 준비`}
               </Button>

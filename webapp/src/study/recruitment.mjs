@@ -38,24 +38,50 @@ export function recruitmentBlock(firstNumber, primary, reserve, rand = (max) => 
   }));
 }
 
+export async function plannedRecruitmentBlock(firstNumber, key = '') {
+  const reserve = protocol.reviewedClaimIds.filter((id) => !plan.claimIds.includes(id));
+  const lastNumber = firstNumber + recruitmentBlockSize - 1;
+  const partial = firstNumber <= plan.expandedParticipants && plan.expandedParticipants < lastNumber;
+
+  let randomIndex;
+  if (key) {
+    const encoder = new TextEncoder();
+    const hashes = await Promise.all([0, 1].map((chunk) =>
+      crypto.subtle.digest('SHA-512', encoder.encode(`${plan.version}:${key}:${firstNumber}:${chunk}`))));
+    const draws = hashes.flatMap((hash) => {
+      const bytes = new DataView(hash);
+      return Array.from({ length: bytes.byteLength / 4 }, (_, index) => bytes.getUint32(index * 4));
+    });
+    let next = 0;
+    randomIndex = (max) => Math.floor(draws[next++] / 2 ** 32 * max);
+  }
+
+  return recruitmentBlock(firstNumber, plan.claimIds, reserve, randomIndex, partial);
+}
+
 function supportedCapacity(capacity) {
   return capacity === plan.expandedParticipants
     || (Number.isSafeInteger(capacity) && capacity >= recruitmentBlockSize && capacity % recruitmentBlockSize === 0);
 }
 
-export async function prepareRecruitment(db, capacity = plan.defaultParticipants) {
+export async function prepareRecruitment(db, capacity = plan.defaultParticipants, scheduleKey = '') {
+  const requestedKey = scheduleKey.trim().toLowerCase();
+  if (requestedKey && !/^[0-9a-f]{32}$/.test(requestedKey))
+    throw new Error('Copy the 32-character schedule key from the assignment workbook.');
   if (!supportedCapacity(capacity))
     throw new Error(`Use ${plan.expandedParticipants} participant numbers or a positive multiple of ${recruitmentBlockSize}.`);
   const { claimIds, version } = plan;
   if (claimIds.length !== 3 || new Set(claimIds).size !== 3 || claimIds.some((id) => !protocol.reviewedClaimIds.includes(id)))
     throw new Error('Choose three distinct reviewed claims.');
-  const reserve = protocol.reviewedClaimIds.filter((id) => !claimIds.includes(id));
   const publicRef = doc(db, 'config', 'public');
+  const keyRef = doc(db, 'config', 'recruitmentKey');
 
   let schedule;
   do {
     schedule = await runTransaction(db, async (tx) => {
-      const publicConfig = (await tx.get(publicRef)).data();
+      const [publicSnapshot, keySnapshot] = await Promise.all([tx.get(publicRef), tx.get(keyRef)]);
+      const publicConfig = publicSnapshot.data();
+      const savedKey = keySnapshot.data()?.key;
       if (!Array.isArray(publicConfig?.claimIds) || protocol.reviewedClaimIds.some((id) => !publicConfig.claimIds.includes(id)))
         throw new Error('Seed the reviewed claim content before preparing participant numbers.');
       const current = publicConfig.recruitment;
@@ -63,19 +89,23 @@ export async function prepareRecruitment(db, capacity = plan.defaultParticipants
         || !supportedCapacity(current.capacity)))
         throw new Error('The saved recruitment schedule differs from this plan.');
       const existing = current?.capacity ?? 0;
+      if (requestedKey && (savedKey || existing > 0) && savedKey !== requestedKey)
+        throw new Error('These participant numbers were already prepared with a different schedule.');
+      const key = savedKey ?? requestedKey;
       if (existing >= capacity) return current;
       if (publicConfig.studyOpen) throw new Error('Close recruitment before preparing participant numbers.');
       const blockStart = Math.floor(existing / recruitmentBlockSize) * recruitmentBlockSize;
       const blockEnd = blockStart + recruitmentBlockSize;
       const nextCapacity = Math.min(capacity, blockEnd);
       if (existing === blockStart) {
-        const rows = recruitmentBlock(existing + 1, claimIds, reserve, undefined, nextCapacity < blockEnd);
+        const rows = await plannedRecruitmentBlock(existing + 1, key);
         const refs = rows.map(({ participantNumber }) => doc(db, 'recruitmentAssignments', String(participantNumber)));
         const previous = await Promise.all(refs.map((ref) => tx.get(ref)));
         if (previous.some((slot) => slot.exists())) throw new Error('Some participant numbers in this block already exist.');
         // Save the complete final block so extending to 54 can unlock the last four without reassigning anyone.
         rows.forEach((row, index) => tx.set(refs[index], { ...row, version }));
       }
+      if (!existing && requestedKey) tx.set(keyRef, { key: requestedKey });
       const recruitment = { version, claimIds, capacity: nextCapacity };
       tx.update(publicRef, { recruitment });
       return recruitment;

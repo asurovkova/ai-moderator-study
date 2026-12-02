@@ -50,7 +50,7 @@ if (reviewOnly) {
   process.exit(0);
 }
 if (prepareNumbers) {
-  const schedule = await prepareRecruitment(getFirestore(app), capacity);
+  const schedule = await prepareRecruitment(getFirestore(app), capacity, process.env.STUDY_RECRUITMENT_KEY);
   console.log(`Prepared ${schedule.capacity} participant numbers in completed assignment blocks.`);
   process.exit(0);
 }
