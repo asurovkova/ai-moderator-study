@@ -1,0 +1,74 @@
+{
+  "F03": {
+    "text": "Lightning never strikes the same place twice",
+    "truth": false,
+    "evidence": "The National Weather Service reports that lightning can repeatedly strike the same location, especially tall, isolated objects.",
+    "source": "US National Weather Service, Lightning Myths and Facts",
+    "sourceUrl": "https://www.weather.gov/safety/lightning-myths",
+    "assumption": "A repeat seems so unlikely that you doubt it, although low probability does not establish that a repeat is impossible.",
+    "scope": "Use an ordinary location or structure as the unit. Keep the distinction between a rare event and an impossible one. The cited evidence establishes repeat strikes. It does not establish whether a roof material changes the chance of a strike or whether material makes no difference."
+  },
+  "F05": {
+    "text": "Bats are blind",
+    "truth": false,
+    "evidence": "Bats can see. Some also use echolocation to locate obstacles or prey in low light.",
+    "source": "US National Park Service, Bat Myth Busters",
+    "sourceUrl": "https://www.nps.gov/subjects/bats/myth-busters.htm",
+    "assumption": "You took navigation by sound as a clue that sight was unavailable. That is your inference and does not establish blindness.",
+    "scope": "Blind means unable to see. Do not substitute poor vision or frequent use of echolocation."
+  },
+  "F09": {
+    "text": "The far side of the Moon is always dark",
+    "truth": false,
+    "evidence": "The far side receives sunlight. Around new Moon, most of the far side is sunlit while the near side is mostly dark.",
+    "source": "NASA Science, Top Moon Questions",
+    "sourceUrl": "https://science.nasa.gov/moon/top-moon-questions/",
+    "assumption": "The name 'dark side' made you assume the far side never faces the Sun. A name alone is not evidence of illumination.",
+    "scope": "Distinguish visibility from Earth from illumination by the Sun. Address 'always', not what happens at one moment."
+  },
+  "F13": {
+    "text": "Mount Everest is the farthest point from the center of the Earth",
+    "truth": false,
+    "evidence": "Everest is highest above mean sea level. The summit of Chimborazo is farther from Earth's center because of Earth's equatorial bulge.",
+    "source": "NOAA National Ocean Service, Highest point measured from Earth's center",
+    "sourceUrl": "https://oceanservice.noaa.gov/facts/highestpoint.html",
+    "assumption": "You assumed that being highest above sea level also meant being farthest from the center. The two measures have different reference points.",
+    "scope": "Keep the reference point at Earth's center. Sea-level elevation is a different measurement."
+  },
+  "T01": {
+    "text": "Octopuses have three hearts.",
+    "truth": true,
+    "evidence": "Octopuses have two branchial hearts that pump blood through the gills and one systemic heart that supplies the body.",
+    "source": "M. J. Wells, Nervous Control of the Heartbeat in Octopus",
+    "sourceUrl": "https://pubmed.ncbi.nlm.nih.gov/7373208/",
+    "assumption": "A single heart is your familiar example, so you were skeptical of the number three without anatomical evidence. This is an expectation, not information about octopus anatomy.",
+    "scope": "Count the systemic heart and both branchial hearts. Do not redefine the branchial organs out of the question."
+  },
+  "T10": {
+    "text": "Butterflies can taste with their feet.",
+    "truth": true,
+    "evidence": "Experiments on swallowtail butterflies found that taste-sensitive structures on the forelegs detect compounds on host-plant leaves.",
+    "source": "Ryuda et al., Gustatory Sensing Mechanism Coding for Multiple Oviposition Stimulants in the Swallowtail Butterfly",
+    "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6704861/",
+    "assumption": "You associate tasting with a mouth and initially doubted that feet could have taste receptors. That expectation is not evidence about butterflies.",
+    "scope": "Contact detection of nonvolatile chemicals by taste receptors counts. Swallowtail evidence establishes the capability without assuming every species was tested."
+  },
+  "T12": {
+    "text": "Sound travels faster in water than in air.",
+    "truth": true,
+    "evidence": "NOAA gives typical speeds of approximately 1,500 m/s in seawater and 340 m/s in air. The precise speeds depend on conditions.",
+    "source": "NOAA National Ocean Service, How far does sound travel in the ocean?",
+    "sourceUrl": "https://oceanservice.noaa.gov/facts/sound.html",
+    "assumption": "You expected water to slow sound because it often slows a moving object. That analogy alone does not determine the speed of a wave.",
+    "scope": "Compare wave speed under ordinary conditions. Do not substitute distance, loudness, drag or a density-only explanation."
+  },
+  "T18": {
+    "text": "Astronauts become slightly taller while living in space.",
+    "truth": true,
+    "evidence": "NASA reports temporary height increases during long-duration spaceflight and a return toward usual height after coming back to Earth.",
+    "source": "NASA, Astronauts Perform Spinal Ultrasound Investigation",
+    "sourceUrl": "https://www.nasa.gov/image-article/astronauts-perform-spinal-ultrasound-investigation/",
+    "assumption": "You had assumed adult height would stay fixed because you were thinking of bone growth. That does not address a temporary change in measured height.",
+    "scope": "Temporary measured height counts. The cited evidence supports a temporary height increase. It does not show what diet contributes. The skeptical position may describe an initial assumption about adult growth, but has no evidence about nutrition, growth plates, or posture during spaceflight."
+  }
+}

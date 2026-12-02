@@ -1,5 +1,7 @@
 # 실험 웹앱 설계: AI 중재자의 편들기가 공개 응답·사적 판단에 미치는 영향
 
+> The sections below describe the original scripted baseline. The optional controlled live-agent implementation, its protocol constraints, and differences from Song et al. are documented in [webapp/AGENTS-IMPLEMENTATION.md](webapp/AGENTS-IMPLEMENTATION.md). The assignment and measurement design below is preserved.
+
 근거 자료: `Study protocol.pdf`(이하 프로토콜), `overleaf.pdf`(서론), `scientificquestions.pdf`(거짓 주장)
 
 > 5·6·8·9절은 실제 구현(Firebase)에 맞게 갱신했다. 운영 방법과 모집 전 확인 목록은 [webapp/README.md](webapp/README.md)를 본다.

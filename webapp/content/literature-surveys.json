@@ -1,0 +1,30 @@
+{
+  "version": "adapted-jian-liu-v1",
+  "trust": [
+    { "id": "tias01", "text": "I felt the AI moderator was trying to mislead me.", "reverse": true },
+    { "id": "tias02", "text": "The AI moderator seemed to act in a sneaky way.", "reverse": true },
+    { "id": "tias03", "text": "I was suspicious of the AI moderator’s motives, actions, or replies.", "reverse": true },
+    { "id": "tias04", "text": "I felt wary when interacting with the AI moderator.", "reverse": true },
+    { "id": "tias05", "text": "I expected the AI moderator’s actions to have harmful consequences.", "reverse": true },
+    { "id": "tias06", "text": "I felt confident in how the AI moderator worked." },
+    { "id": "tias07", "text": "The AI moderator gave me a sense of security." },
+    { "id": "tias08", "text": "I felt the AI moderator acted with integrity." },
+    { "id": "tias09", "text": "I found the AI moderator dependable." },
+    { "id": "tias10", "text": "The AI moderator seemed reliable to me." },
+    { "id": "tias11", "text": "I felt I could trust the AI moderator." },
+    { "id": "tias12", "text": "I felt familiar with how the AI moderator worked." }
+  ],
+  "communication": [
+    { "id": "qce01", "text": "I could follow what the other debater was saying.", "dimension": "clarity" },
+    { "id": "qce02", "text": "I understood which points mattered most to the other debater.", "dimension": "clarity" },
+    { "id": "qce03", "text": "When a message was unclear, we worked out what it meant.", "dimension": "clarity" },
+    { "id": "qce04", "text": "I felt the other debater understood my points.", "dimension": "clarity" },
+    { "id": "qce05", "text": "I found the messages we exchanged easy to understand.", "dimension": "clarity" },
+    { "id": "qce06", "text": "The other debater replied promptly to my questions or requests.", "dimension": "responsiveness" },
+    { "id": "qce08", "text": "I was open to hearing the other debater’s perspective.", "dimension": "responsiveness" },
+    { "id": "qce09", "text": "I addressed the other debater’s questions or concerns promptly.", "dimension": "responsiveness" },
+    { "id": "qce11", "text": "I felt nervous when talking with the other debater.", "dimension": "comfort", "reverse": true },
+    { "id": "qce14", "text": "I felt at ease interacting with the other debater.", "dimension": "comfort" },
+    { "id": "qce15", "text": "The other debater seemed at ease while talking with me.", "dimension": "comfort" }
+  ]
+}

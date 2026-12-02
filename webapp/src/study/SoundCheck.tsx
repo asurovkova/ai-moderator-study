@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { endOfTurnMs, VOICES } from '../logic';
+import { endOfTurnMs, VOICES, type InputMode } from '../logic';
 import { Bullets, Button, Card, Icon } from './ui';
-import { canRecognize, saveMode, speak, useMicLevel, useRecognizer } from './voice';
+import { canRecognize, speak, useMicLevel, useRecognizer } from './voice';
 
 const SOUND_CHECK = 'Hi. If you can hear this clearly, your sound is working.';
 
-export function SoundCheck({ onReady }: { onReady: () => void }) {
+export function SoundCheck({ onReady, mode, onModeChange }: { onReady: () => void; mode: InputMode; onModeChange: (mode: InputMode) => void }) {
   const [played, setPlayed] = useState(false);
   const [passed, setPassed] = useState('');
   const [agree, setAgree] = useState(false);
+  const [silent, setSilent] = useState(false);
   const mic = useRecognizer();
   const meter = useMicLevel();
   const supported = canRecognize();
   const finishing = useRef(false);
+  const audio = useRef<AbortController | null>(null);
 
   const stop = async () => {
     if (finishing.current) return;
@@ -24,24 +26,38 @@ export function SoundCheck({ onReady }: { onReady: () => void }) {
   const test = () => { finishing.current = false; setPassed(''); setSilent(false); mic.start(); void meter.start(); };
 
   // 10초 동안 아무 말도 인식되지 않으면 끝내고 안내한다. 끝없이 기다리지 않는다.
-  const [silent, setSilent] = useState(false);
   useEffect(() => {
-    if (!mic.listening || mic.heard) return;
+    if (mode !== 'voice' || !mic.listening || mic.heard) return;
     const t = setTimeout(() => { setSilent(true); void stop(); }, 10_000);
     return () => clearTimeout(t);
-  }, [mic.listening, mic.heard]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mode, mic.listening, mic.heard]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 말을 멈추면 저절로 확인을 끝낸다. 토론에서와 같은 방식이다.
   useEffect(() => {
-    if (!mic.listening || !mic.heard) return;
+    if (mode !== 'voice' || !mic.listening || !mic.heard) return;
     const t = setTimeout(() => void stop(), endOfTurnMs(mic.heard));
     return () => clearTimeout(t);
-  }, [mic.heard, mic.listening]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mode, mic.heard, mic.listening]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (mic.error) meter.stop(); }, [mic.error]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (mode === 'text') { audio.current?.abort(); meter.stop(); void mic.stop(); }
+    return () => { audio.current?.abort(); };
+  }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 마이크 점검은 권장이지만 통과하지 못해도 막지 않는다. 토론 화면에서 타이핑으로 바꿀 수 있다.
-  const missing = !played ? 'Play the test sound to start.' : !agree ? 'Please tick the box to start.' : '';
-  const start = () => { void stop(); saveMode(supported && !mic.error ? 'voice' : 'text'); onReady(); };
+  if (mode === 'text') return (
+    <Card>
+      <p className="eyebrow">Before the discussion</p>
+      <h1>Typed discussion</h1>
+      <Bullets items={[
+        'Type your replies and read the other participant’s and AI moderator’s messages in the chat.',
+        'Press Enter to send a message, or Shift+Enter for a new line.',
+        'No microphone, sound check, or audio playback is required. Your discussion messages are saved as text.',
+      ]} />
+      <Button onClick={onReady}>Start typed discussion <Icon name="arrow" /></Button>
+    </Card>
+  );
+
+  const missing = !supported ? 'Choose typed discussion to continue in this browser.' : !played ? 'Play the test sound to start.' : !agree ? 'Please tick the box to start.' : '';
 
   return (
     <Card>
@@ -59,7 +75,12 @@ export function SoundCheck({ onReady }: { onReady: () => void }) {
           <b>Check your sound</b>
           <p>{played ? 'Did not hear it? Turn up the volume and play it again.' : 'You will hear a short sentence.'}</p>
         </div>
-        <Button secondary onClick={async () => { await speak(VOICES.moderator, [SOUND_CHECK], 1, new AbortController().signal); setPlayed(true); }}>
+        <Button secondary onClick={async () => {
+          audio.current?.abort();
+          const controller = new AbortController(); audio.current = controller;
+          await speak(VOICES.moderator, [SOUND_CHECK], 1, controller.signal);
+          if (!controller.signal.aborted) setPlayed(true);
+        }}>
           <Icon name="speaker" /> Play test sound
         </Button>
       </div>
@@ -89,10 +110,10 @@ export function SoundCheck({ onReady }: { onReady: () => void }) {
       </label>
 
       <div className="start-row">
-        <button type="button" className="primary" disabled={!!missing} onClick={start}>Start conversation <Icon name="arrow" /></button>
+        <button type="button" className="primary" disabled={!!missing} onClick={() => { void stop(); onReady(); }}>Start conversation <Icon name="arrow" /></button>
         <span className="muted">{missing || (supported && !passed ? 'Microphone not confirmed. You can switch to typing during the discussion.' : '')}</span>
       </div>
-      <button type="button" className="link" disabled={!played || !agree} onClick={() => { void stop(); saveMode('text'); onReady(); }}>I cannot use a microphone — I will type</button>
+      <button type="button" className="link" onClick={() => onModeChange('text')}>Use typed discussion instead</button>
     </Card>
   );
 }

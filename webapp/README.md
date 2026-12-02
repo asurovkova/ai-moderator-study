@@ -1,5 +1,11 @@
 # AI 중재자 실험 웹앱
 
+**Controlled live agents:** `npm run dev` now starts the local agent server and frontend. Put the existing API key in the ignored `.env.local` file. See [agent behavior, protocol mapping, and setup](AGENTS-IMPLEMENTATION.md). `npm run dev:scripted` runs the original prerecorded prototype. The deployed Firebase site is unchanged until a separate backend and live frontend build are deployed.
+
+**Typing or voice:** participants choose **Discussion format** at the start and can change it during the study. **Type messages** works across all three rounds without microphone, speakers, sound checks, or speech playback. The choice survives reloads and is included in research exports, along with format switches and message input mode.
+
+**New live factual sessions:** Participants discuss three of eight source-reviewed claims. Each round begins with a private judgment, followed by a six-minute discussion (two minutes for opening positions, one for the moderator, and three for follow-up). After the discussion, participants give a private judgment, post a public answer, view both public answers, and complete a four-item survey. See [the live procedure and source catalog](AGENTS-IMPLEMENTATION.md#current-live-factual-procedure).
+
 - 참가자 링크: https://ai-moderator-study-ed7da2.web.app
 - 연구자 화면: https://ai-moderator-study-ed7da2.web.app/admin (비밀번호는 `ADMIN_LOGIN.txt`, git에는 올리지 않음)
 - Firebase 프로젝트: `ai-moderator-study-ed7da2` (무료 Spark 요금제, 결제 계정 없음)
@@ -94,3 +100,9 @@ node scripts/admin.mjs wipe --yes    # 참가자 데이터 전부 삭제
 - 토론자 음성은 합성음이라 **사람이 아님을 알아챌 수 있습니다.** 파일럿에서 반드시 확인하세요.
 - 토론자는 질문에 직접 답하지 못합니다. 파일럿에서 참가자가 눈치채는지 확인하세요(마지막 자유 응답 문항).
 - 무료 한도(하루 읽기 5만·쓰기 2만 수준)를 넘으면 과금 없이 일시적으로 거절됩니다. 50명 규모에는 여유가 있습니다. 데이터는 서울 리전에 저장됩니다.
+
+### Research-informed peer prompt testing
+
+The live peer uses the reviewed claim brief to respond to the participant’s latest point. A separate model checks relevance, factual grounding, and assigned stance. The moderator paraphrases both openings and gives the assigned stance once per claim.
+
+`node --env-file-if-exists=.env.local scripts/check-peer-core.mjs` runs opt-in paid synthetic regression checks without Firebase writes. Its JSON output records failures as well as completed dialogues. `npm run bench:peer` is the historical broader benchmark; its saved results describe the versions and models used then. Freeze prompts, models and reviewer policy before collecting study data.

@@ -1,0 +1,11 @@
+{
+  "version": "factual-discussion-v3",
+  "previousVersion": "factual-discussion-v2",
+  "reviewedClaimIds": ["F03", "F05", "F09", "F13", "T01", "T10", "T12", "T18"],
+  "real": { "moderatorAtMs": 120000, "followUpAtMs": 180000, "durationMs": 360000 },
+  "fast": { "moderatorAtMs": 60000, "followUpAtMs": 90000, "durationMs": 180000 },
+  "previous": {
+    "real": { "moderatorAtMs": 120000, "durationMs": 600000 },
+    "fast": { "moderatorAtMs": 15000, "durationMs": 180000 }
+  }
+}

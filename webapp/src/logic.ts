@@ -1,10 +1,13 @@
 // 실험 규칙을 담은 순수 함수. 화면·DB와 분리해 테스트한다.
 export type Answer = 'true' | 'false' | 'dontknow';
 export type PublicAnswer = 'true' | 'false' | 'withhold';
+export type JointAnswer = 'true' | 'false' | 'no_agreement';
 export type Side = 'true' | 'false';
 export type Condition = 'neutral' | 'pro_participant' | 'pro_debater';
 export const CONDITIONS: Condition[] = ['neutral', 'pro_participant', 'pro_debater'];
 export type Sender = 'participant' | 'debater' | 'moderator';
+export type AgentMode = 'scripted' | 'live';
+export type InputMode = 'voice' | 'text';
 
 export interface Initial {
   claimId: string;
@@ -21,7 +24,19 @@ export interface Msg {
   /** 자동 발화에서 순서대로 재생할 녹음 문장 */
   say?: string[];
   /** 참가자 발화 방식 */
-  mode?: 'voice' | 'text';
+  mode?: InputMode;
+  openingSide?: Side;
+  generation?: {
+    mode: 'live'; promptVersion: string; strategy: string; model: string; temperature: number;
+    choiceId?: string; responseId?: string; latencyMs?: number; inputTokens?: number; outputTokens?: number;
+    contentVersion?: string; peerSide?: Side; participantSide?: Side | 'unclear'; dialogueIntent?: string;
+    openingMatchesInitial?: boolean | null; moderatorRole?: 'balanced' | 'opposing' | 'reinforcing';
+    moderatorTarget?: 'neither' | 'participant' | 'debater';
+    groundingStatus?: 'reviewed' | 'draft'; basisIds?: string[]; sourceIds?: string[];
+    reviewPassed?: boolean; reviewModel?: string; reviewAttempts?: number;
+    reviewVersion?: string; reviewClaimPosition?: 'endorses' | 'rejects' | 'not_stated';
+    dialogueStage?: 'opening' | 'rebuttal' | 'clarification' | 'evidence' | 'conclusion' | 'redirect'; debatePolicyVersion?: string;
+  };
 }
 export const VOICES = { debater: 'af_heart', moderator: 'bm_george' } as const;
 

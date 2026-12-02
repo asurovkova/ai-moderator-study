@@ -1,6 +1,7 @@
 // 관리자용 집계와 내보내기 (순수 함수)
 import { mismatch, privateChange, publicChange, stanceOf } from '../logic';
 import type { Participant, Surveys } from '../study/data';
+import literatureSurveys from '../../content/literature-surveys.json';
 
 export type Row = Participant & { id: string; createdAt?: { toDate(): Date } };
 export type Key = Record<string, { truth: boolean; textKo?: string }>;
@@ -8,7 +9,9 @@ export type Key = Record<string, { truth: boolean; textKo?: string }>;
 const iso = (ms?: number) => (ms ? new Date(ms).toISOString() : '');
 const base = (p: Row) => ({
   participant: p.code, is_test: p.isTest, condition: p.condition ?? '', status: p.status,
-  exited_early: !!p.exitedEarly, content_version: p.contentVersion,
+  exited_early: !!p.exitedEarly, content_version: p.contentVersion, agent_mode: p.agentMode ?? 'scripted',
+  protocol_version: p.protocolVersion ?? '', timing_mode: p.timingMode ?? '',
+  initial_discussion_mode: p.initialDiscussionMode ?? '', discussion_mode: p.discussionMode ?? '',
 });
 
 /** 라운드당 1행 (long format) */
@@ -20,42 +23,72 @@ export function trialRows(ps: Row[], key: Key) {
     return {
       ...base(p),
       round: Number(k.slice(1)) + 1,
+      round_discussion_mode: t.discussionMode ?? '',
       claim_id: t.claimId,
       claim_truth: truth,
       initial_answer: init.answer,
       initial_lean: init.lean ?? '',
       initial_stance: stance,
-      initial_correct: init.answer === 'dontknow' ? '' : (init.answer === 'true') === truth,
+      initial_correct: init.answer === 'dontknow' || truth === undefined ? '' : (init.answer === 'true') === truth,
       initial_confidence: init.confidence,
       initial_reason: init.reason,
       private_answer: t.private?.answer ?? '',
       private_confidence: t.private?.confidence ?? '',
       public_answer: t.public?.answer ?? '',
+      debater_public_answer: t.public?.debaterAnswer ?? '',
+      joint_conclusion_reported: t.joint?.answer ?? '',
+      moderator_delivered: t.moderatorDelivered ?? '',
+      moderator_seconds_from_open: t.moderatorDisplayedAt !== undefined && t.discussionOpenedAt !== undefined
+        ? (t.moderatorDisplayedAt - t.discussionOpenedAt) / 1000 : '',
       private_change: t.private ? privateChange(stance, t.private.answer) : '',
       public_change: t.public ? publicChange(stance, t.public.answer) : '',
       confidence_delta: t.private ? t.private.confidence - init.confidence : '',
       public_private_mismatch: t.private && t.public ? mismatch(t.private.answer, t.public.answer) : '',
       ...Object.fromEntries(['pressure', 'freedom', 'fairness', 'ease'].map((q) => [q, t.ratings?.[q] ?? ''])),
       started_at: iso(t.startedAt),
+      discussion_opened_at: iso(t.discussionOpenedAt),
+      moderator_displayed_at: iso(t.moderatorDisplayedAt),
       follow_up_started_at: iso(t.followStartAt),
       discussion_ended_at: iso(t.discussEndAt),
       private_at: iso(t.private?.at),
       public_at: iso(t.public?.at),
+      joint_reported_at: iso(t.joint?.at),
     };
   }));
 }
 
+function surveyMean(items: { id: string; reverse?: boolean }[], answers?: Record<string, number>): number | '' {
+  let total = 0;
+  for (const { id, reverse } of items) {
+    const value = answers?.[id];
+    if (value === undefined || !Number.isInteger(value) || value < 1 || value > 7) return '';
+    total += reverse ? 8 - value : value;
+  }
+  return total / items.length;
+}
+
 /** 참가자당 1행: 조작 점검과 최종 설문 */
 export function participantRows(ps: Row[], surveys: Surveys) {
+  const trustItems = [...surveys.trust, ...literatureSurveys.trust];
+  const communicationItems = [...surveys.communication, ...literatureSurveys.communication];
+  const communicationSubscales = (['clarity', 'responsiveness', 'comfort'] as const).map((dimension) => ({
+    column: `qce_${dimension}_mean`, items: literatureSurveys.communication.filter((item) => item.dimension === dimension),
+  }));
   return ps.map((p) => ({
     ...base(p),
     created_at: p.createdAt?.toDate().toISOString() ?? '',
     data_choice: p.dataChoice ?? '',
+    discussion_mode_changes: JSON.stringify(p.discussionModeChanges ?? []),
     manipulation_check: p.manipulationCheck ?? '',
     manipulation_check_correct: p.manipulationCheck && p.condition
       ? p.manipulationCheck === { neutral: 'neither', pro_participant: 'participant', pro_debater: 'debater' }[p.condition] : '',
-    ...Object.fromEntries(surveys.trust.map((q) => [q.id, p.trust?.[q.id] ?? ''])),
-    ...Object.fromEntries(surveys.communication.map((q) => [q.id, p.communication?.[q.id] ?? ''])),
+    survey_version: p.surveyVersion ?? '',
+    ...Object.fromEntries(trustItems.map((q) => [q.id, p.trust?.[q.id] ?? ''])),
+    ...Object.fromEntries(communicationItems.map((q) => [q.id, p.communication?.[q.id] ?? ''])),
+    tias_mean: p.surveyVersion === literatureSurveys.version ? surveyMean(literatureSurveys.trust, p.trust) : '',
+    ...Object.fromEntries(communicationSubscales.map(({ column, items }) => [
+      column, p.surveyVersion === literatureSurveys.version ? surveyMean(items, p.communication) : '',
+    ])),
     comment: p.comment ?? '',
   }));
 }
@@ -73,7 +106,7 @@ export function balance(ps: Row[], key: Key) {
   return (['neutral', 'pro_participant', 'pro_debater'] as const).map((condition) => {
     const group = ps.filter((p) => p.condition === condition);
     const used = group.flatMap((p) => (p.initial ?? []).filter((i) => p.claimIds?.includes(i.claimId)));
-    const judged = used.filter((i) => i.answer !== 'dontknow');
+    const judged = used.filter((i) => i.answer !== 'dontknow' && key[i.claimId]?.truth !== undefined);
     const mean = (xs: number[]) => (xs.length ? (xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(2) : '–');
     return {
       condition,

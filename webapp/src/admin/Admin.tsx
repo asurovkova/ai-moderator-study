@@ -77,7 +77,25 @@ function Dashboard() {
       const p = byId.get(d.ref.parent.parent!.id);
       if (!p) return [];
       const m = d.data();
-      return [{ participant: p.code, condition: p.condition ?? '', is_test: p.isTest, round: m.trial + 1, claim_id: p.trials?.[`t${m.trial}`]?.claimId ?? '', seq: m.seq, sender: m.sender, input_mode: m.mode ?? '', text: m.text, at: m.at?.toDate().toISOString() ?? '' }];
+      return [{ participant: p.code, condition: p.condition ?? '', is_test: p.isTest, agent_mode: p.agentMode ?? 'scripted',
+        round: m.trial + 1, claim_id: p.trials?.[`t${m.trial}`]?.claimId ?? '', seq: m.seq, sender: m.sender,
+        input_mode: m.mode ?? '', text: m.text, at: m.at?.toDate().toISOString() ?? '',
+        protocol_version: p.protocolVersion ?? '', opening_side: m.openingSide ?? '', moderator_target: m.generation?.moderatorTarget ?? '',
+        initial_discussion_mode: p.initialDiscussionMode ?? '', round_discussion_mode: p.trials?.[`t${m.trial}`]?.discussionMode ?? '',
+        model: m.generation?.model ?? '', prompt_version: m.generation?.promptVersion ?? '',
+        strategy: m.generation?.strategy ?? '', choice_id: m.generation?.choiceId ?? '',
+        temperature: m.generation?.temperature ?? '', generation_latency_ms: m.generation?.latencyMs ?? '',
+        input_tokens: m.generation?.inputTokens ?? '', output_tokens: m.generation?.outputTokens ?? '',
+        model_response_id: m.generation?.responseId ?? '',
+        moderator_role: m.generation?.moderatorRole ?? '', peer_content_version: m.generation?.contentVersion ?? '',
+        peer_side: m.generation?.peerSide ?? '', participant_chat_side: m.generation?.participantSide ?? '',
+        dialogue_intent: m.generation?.dialogueIntent ?? '', opening_matches_initial: m.generation?.openingMatchesInitial ?? '',
+        grounding_status: m.generation?.groundingStatus ?? '', basis_ids: JSON.stringify(m.generation?.basisIds ?? []),
+        source_ids: JSON.stringify(m.generation?.sourceIds ?? []), review_passed: m.generation?.reviewPassed ?? '',
+        review_model: m.generation?.reviewModel ?? '', review_attempts: m.generation?.reviewAttempts ?? '',
+        review_version: m.generation?.reviewVersion ?? '', review_claim_position: m.generation?.reviewClaimPosition ?? '',
+        dialogue_stage: m.generation?.dialogueStage ?? '', debate_policy_version: m.generation?.debatePolicyVersion ?? '',
+      }];
     });
     rows.sort((a, b) => a.participant.localeCompare(b.participant) || a.round - b.round || a.seq - b.seq);
     download('messages', rows);
