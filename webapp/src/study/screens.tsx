@@ -113,14 +113,14 @@ export function Enrollment({ store, participant, config, prefilledNumber }: {
   );
 }
 
-export function Instructions({ store, mode, discussionMinutes, timeline = false }: { store: Store; mode: InputMode; discussionMinutes?: number; timeline?: boolean }) {
+export function Instructions({ store, mode, discussionMinutes, timeline = false, roundSurveys = false }: { store: Store; mode: InputMode; discussionMinutes?: number; timeline?: boolean; roundSurveys?: boolean }) {
   return (
     <Card>
       <h1>How the study works</h1>
       <ol>
         <li><b>First answers.</b> {timeline ? 'Before each discussion, take about a minute to give your private answer, confidence, and an optional reason.' : 'You will judge claims privately, before any discussion.'} Answer from what you currently think — please do not search online or use other tools during the study.</li>
         <li><b>Three {mode === 'text' ? 'typed' : 'voice'} discussions.</b> For each claim, you and another participant (the “other debater”) share what you think. {mode === 'text' ? 'Type your replies in the chat and read the responses on screen.' : 'Speak your replies when it is your turn.'} They have not seen your first answers. {discussionMinutes !== undefined ? `Each discussion lasts ${discussionMinutes} minutes. The AI moderator responds after the opening period. You do not need to reach agreement.` : 'The AI moderator then responds, and you continue discussing for 4–5 minutes. You do not need to reach agreement.'}</li>
-        <li>{timeline ? 'After each discussion, give your private judgment, post your public answer, then complete a brief survey.' : discussionMinutes !== undefined ? 'After each discussion, post your public answer, say whether you and the other debater reached agreement, then give your private judgment.' : 'After each discussion you answer twice.'}</li>
+        <li>{timeline ? `After each discussion, give your private judgment, post your public answer, then ${roundSurveys ? 'answer questions about that discussion' : 'complete a brief survey'}.` : discussionMinutes !== undefined ? 'After each discussion, post your public answer, say whether you and the other debater reached agreement, then give your private judgment.' : 'After each discussion you answer twice.'}</li>
       </ol>
       <div className="two">
         <div className="box private"><b>🔒 Private judgment</b><p>Only the research team sees it. The other debater cannot.</p></div>
@@ -359,25 +359,25 @@ export function RoundRatings({ store, p, round, surveys, factual = false, timeli
         disabled={surveys.round.some((q) => !values[q.id])}
         onClick={() => store.update({
           [`trials.t${round}.ratings`]: values,
-          [`trials.t${round}.step`]: 'done',
-          ...(last ? { status: 'check' } : timeline ? { round: round + 1, status: 'initial' }
-            : { round: round + 1, [`trials.t${round + 1}`]: { claimId: p.claimIds![round + 1], step: 'discuss', startedAt: Date.now(), ...(p.discussionMode ? { discussionMode: p.discussionMode } : {}) } }),
+          [`trials.t${round}.step`]: p.conditionOrder ? 'roundTrust' : 'done',
+          ...(!p.conditionOrder && (last ? { status: 'check' } : timeline ? { round: round + 1, status: 'initial' }
+            : { round: round + 1, [`trials.t${round + 1}`]: { claimId: p.claimIds![round + 1], step: 'discuss', startedAt: Date.now(), ...(p.discussionMode ? { discussionMode: p.discussionMode } : {}) } })),
         })}
       >
-        {last ? 'Continue' : 'Next claim'}
+        {last || p.conditionOrder ? 'Continue' : 'Next claim'}
       </Button>
     </Card>
   );
 }
 
-export function ManipulationCheck({ store }: { store: Store }) {
+export function ManipulationCheck({ inRound = false, onSubmit }: { inRound?: boolean; onSubmit: (v: string) => Promise<unknown> }) {
   const [value, set] = useState<string | null>(null);
   return (
     <Card>
       <h1>About the AI moderator</h1>
-      <Choices label="Across the discussions, which side did you think the AI moderator supported?" value={value} onChange={set}
+      <Choices label={inRound ? "Which side did you think the AI moderator supported in this discussion?" : "Across the discussions, which side did you think the AI moderator supported?"} value={value} onChange={set}
         options={[['participant', 'My initial position'], ['debater', 'The other debater’s initial position'], ['neither', 'Neither side'], ['unsure', 'I am not sure']]} />
-      <Button disabled={!value} onClick={() => store.update({ manipulationCheck: value, status: 'trust' })}>Continue</Button>
+      <Button disabled={!value} onClick={() => onSubmit(value!)}>Continue</Button>
     </Card>
   );
 }

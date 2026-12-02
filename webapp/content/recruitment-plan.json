@@ -1,5 +1,5 @@
 {
-  "version": "factual-latin-3-v1",
-  "defaultParticipants": 27,
+  "version": "factual-within-v2",
+  "defaultParticipants": 36,
   "claimIds": ["F05", "F13", "T18"]
 }

@@ -18,7 +18,8 @@ export function contextFor(p, trial, messages) {
   if (p.status !== 'rounds' || p.round !== trial || t?.step !== 'discuss')
     throw new AgentError(409, 'inactive_round', 'This discussion is no longer active.');
   if (p.agentMode !== 'live') throw new AgentError(409, 'wrong_mode', 'This session uses the scripted study. Start a new test for live agents.');
-  if (!CONDITIONS.includes(p.condition)) throw new AgentError(409, 'unassigned', 'The mediator has not been assigned.');
+  const condition = Array.isArray(p.conditionOrder) ? p.conditionOrder[trial] : p.condition;
+  if (!CONDITIONS.includes(condition)) throw new AgentError(409, 'unassigned', 'The mediator has not been assigned.');
   const initial = p.initial?.find((i) => i.claimId === t.claimId);
   const side = initial?.answer === 'dontknow' ? initial.lean : initial?.answer;
   if (!['true', 'false'].includes(side)) throw new AgentError(409, 'no_stance', 'A starting position is required.');
@@ -26,7 +27,7 @@ export function contextFor(p, trial, messages) {
   if (msgs.some((m, i) => m.trial !== trial || m.seq !== i || !['participant', 'debater', 'moderator'].includes(m.sender)
     || typeof m.text !== 'string' || m.text.length > 3000))
     throw new AgentError(409, 'invalid_history', 'The discussion history is incomplete. Please reload.');
-  return { claimId: t.claimId, participantSide: side, peerSide: side === 'true' ? 'false' : 'true', messages: msgs,
+  return { condition, claimId: t.claimId, participantSide: side, peerSide: side === 'true' ? 'false' : 'true', messages: msgs,
     factual: [protocol.version, protocol.previousVersion].includes(p.protocolVersion) };
 }
 

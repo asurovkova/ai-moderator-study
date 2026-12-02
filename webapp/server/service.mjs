@@ -38,13 +38,13 @@ export function createAgentService({ modelOptions, allowStudy = false, maxConcur
       if (!claim?.sides?.true || !claim?.sides?.false) throw new AgentError(503, 'missing_claim', 'The discussion claim is unavailable.');
       if (context.factual && !reviewedClaim(claim))
         throw new AgentError(503, 'unreviewed_claim', 'This discussion claim is unavailable. Please contact the researcher.');
-      const generated = await generateBot({ claim, context, bot, condition: p.condition, modelOptions });
+      const generated = await generateBot({ claim, context, bot, condition: context.condition, modelOptions });
       // Do not save a delayed response after withdrawal, ending, or moving to another round.
       const fresh = await store.participant();
       if (!fresh) throw new AgentError(409, 'inactive_round', 'This discussion has ended.');
       const latest = contextFor(fresh, trial, []);
       discussionWindow(fresh, trial);
-      if (latest.claimId !== context.claimId || latest.participantSide !== context.participantSide || fresh.condition !== p.condition)
+      if (latest.claimId !== context.claimId || latest.participantSide !== context.participantSide || latest.condition !== context.condition)
         throw new AgentError(409, 'changed_round', 'The discussion has changed. Please reload.');
       return store.save({ trial, seq, clientAt: Date.now(), ...generated });
     })();

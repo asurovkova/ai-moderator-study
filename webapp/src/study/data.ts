@@ -5,7 +5,7 @@ import {
   serverTimestamp, setDoc, updateDoc, writeBatch, type Firestore,
 } from 'firebase/firestore';
 import { connect } from '../firebase';
-import { opposite, ROUNDS, shuffle, stanceOf, type AgentMode, type Claim, type Condition, type Initial, type InputMode, type Msg, type PublicAnswer, type Answer, type JointAnswer, type Side } from '../logic';
+import { CONDITIONS, opposite, ROUNDS, shuffle, stanceOf, type AgentMode, type Claim, type Condition, type Initial, type InputMode, type Msg, type PublicAnswer, type Answer, type JointAnswer, type Side } from '../logic';
 import protocol from '../../content/factual-protocol.json';
 import literatureSurveys from '../../content/literature-surveys.json';
 import recruitment from '../../content/recruitment-plan.json';
@@ -14,7 +14,7 @@ export const AGENT_MODE: AgentMode = import.meta.env.VITE_AGENT_MODE === 'live' 
 const agentBase = (import.meta.env.VITE_AGENT_API_BASE ?? '').replace(/\/$/, '');
 
 export type Status = 'enrollment' | 'instructions' | 'initial' | 'assign' | 'rounds' | 'check' | 'trust' | 'communication' | 'comment' | 'debrief' | 'done' | 'withdrawn';
-export type Step = 'discuss' | 'public' | 'publicReveal' | 'joint' | 'private' | 'ratings';
+export type Step = 'discuss' | 'public' | 'publicReveal' | 'joint' | 'private' | 'ratings' | 'roundTrust' | 'roundCommunication' | 'roundCheck';
 export interface Trial {
   claimId: string;
   step: Step | 'done';
@@ -29,6 +29,9 @@ export interface Trial {
   public?: { answer: PublicAnswer; debaterAnswer?: Side; at: number };
   joint?: { answer: JointAnswer; at: number };
   ratings?: Record<string, number>;
+  trust?: Record<string, number>;
+  communication?: Record<string, number>;
+  manipulationCheck?: string;
 }
 export interface Participant {
   isTest: boolean;
@@ -51,6 +54,7 @@ export interface Participant {
   claimIds?: string[];
   slot?: number;
   condition?: Condition;
+  conditionOrder?: Condition[];
   round: number;
   trials: Record<string, Trial>;
   manipulationCheck?: string;
@@ -69,7 +73,7 @@ export interface ParticipantBackground {
   aiUse: '' | 'never' | 'less-than-weekly' | 'weekly' | 'daily';
   englishComfort: number | '';
 }
-type RecruitmentAssignment = { condition: Condition; plannedClaimIds: string[]; order: string[] };
+type RecruitmentAssignment = { condition?: Condition; conditionOrder?: Condition[]; plannedClaimIds: string[]; order: string[] };
 export interface Question { id: string; text: string; low?: string; high?: string }
 export interface Surveys { round: Question[]; trust: Question[]; communication: Question[] }
 
@@ -91,7 +95,7 @@ export function recruitmentCapacity(config: PublicConfig) {
   return config.recruitment?.version === recruitment.version ? config.recruitment.capacity : 0;
 }
 
-export function createStore(isTest: boolean, forced: Condition | null) {
+export function createStore(isTest: boolean, forced: Condition | null, previewAllStances = false) {
   const { auth, db } = connect(isTest ? 'test' : 'main');
   const uid = () => auth.currentUser!.uid;
   const me = () => doc(db, 'participants', uid());
@@ -138,6 +142,8 @@ export function createStore(isTest: boolean, forced: Condition | null) {
         throw new Error('The real study is not open for enrollment.');
       const claims = eligibleClaimIds(config);
       if (claims.length < 3) throw new Error('Not enough study claims are available.');
+      const plannedClaimIds = isTest && previewAllStances && recruitment.claimIds.every((id) => claims.includes(id))
+        ? shuffle(recruitment.claimIds) : undefined;
       const p = {
         isTest,
         code: Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join(''),
@@ -153,7 +159,9 @@ export function createStore(isTest: boolean, forced: Condition | null) {
         initialDiscussionMode: mode,
         discussionMode: mode,
         discussionModeChanges: [],
-        order: isTest ? shuffle(claims) : [],
+        ...(plannedClaimIds ? { conditionOrder: shuffle(CONDITIONS), plannedClaimIds } : {}),
+        order: plannedClaimIds ? [...plannedClaimIds, ...claims.filter((id) => !plannedClaimIds.includes(id))]
+          : isTest ? shuffle(claims) : [],
         initial: [],
         round: 0,
         trials: {},
@@ -205,15 +213,21 @@ export function createStore(isTest: boolean, forced: Condition | null) {
         }
       }
       const assignment = (await getDocFromServer(recruitmentSlot(number))).data() as RecruitmentAssignment | undefined;
-      if (!assignment) throw new Error('Your study assignment could not be loaded. Please try again.');
-      await updateDoc(me(), {
-        condition: assignment.condition,
-        plannedClaimIds: assignment.plannedClaimIds,
-        order: assignment.order,
-        status: 'instructions',
-        assignedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      if (!assignment || (!assignment.conditionOrder && !assignment.condition))
+        throw new Error('Your study assignment could not be loaded. Please try again.');
+      try {
+        await updateDoc(me(), {
+          ...(assignment.conditionOrder ? { conditionOrder: assignment.conditionOrder } : { condition: assignment.condition }),
+          plannedClaimIds: assignment.plannedClaimIds,
+          order: assignment.order,
+          status: 'instructions',
+          assignedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        const current = (await getDocFromServer(me())).data() as Participant;
+        if (current.status === 'enrollment') throw error;
+      }
     },
 
     update: (patch: Record<string, unknown>) => updateDoc(me(), { ...patch, updatedAt: serverTimestamp() }),
@@ -296,7 +310,7 @@ export function createStore(isTest: boolean, forced: Condition | null) {
     /** 조건 배정. 새로고침해도 같은 슬롯·조건이 유지된다. */
     async assign() {
       const p = (await getDocFromServer(me())).data() as Participant;
-      if (!p.condition) {
+      if (!p.conditionOrder && !p.condition) {
         if (p.recruitmentVersion) throw new Error('Finish enrollment to receive a study assignment.');
         let condition: Condition;
         if (isTest) {
@@ -340,7 +354,7 @@ export function createStore(isTest: boolean, forced: Condition | null) {
       const msgs = await getDocs(collection(db, 'participants', uid(), 'messages'));
       await Promise.all(msgs.docs.map((d) => deleteDoc(d.ref)));
       const gone = ['order', 'initial', 'claimIds', 'trials', 'manipulationCheck', 'trust', 'communication', 'comment',
-        'initialDiscussionMode', 'discussionMode', 'discussionModeChanges', 'participantNumber', 'background', 'plannedClaimIds'];
+        'initialDiscussionMode', 'discussionMode', 'discussionModeChanges', 'participantNumber', 'background', 'plannedClaimIds', 'conditionOrder'];
       const batch = writeBatch(db);
       batch.update(me(), { ...Object.fromEntries(gone.map((k) => [k, deleteField()])), status: 'withdrawn', dataChoice: 'withdraw', updatedAt: serverTimestamp() });
       if (p.participantNumber !== undefined) batch.update(recruitmentSlot(p.participantNumber), { reservedBy: 'withdrawn' });

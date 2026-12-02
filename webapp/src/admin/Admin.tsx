@@ -5,7 +5,7 @@ import { ADMIN_EMAIL, connect } from '../firebase';
 import { toCsv } from '../logic';
 import { AGENT_MODE, recruitmentCapacity, type PublicConfig, type Surveys } from '../study/data';
 import { Button, Card } from '../study/ui';
-import { balance, initialRows, participantRows, trialRows, type Key, type Row } from './export';
+import { balance, conditionAtRound, initialRows, participantRows, trialRows, type Key, type Row } from './export';
 
 const { auth, db } = connect('admin');
 
@@ -77,7 +77,7 @@ function Dashboard() {
       const p = byId.get(d.ref.parent.parent!.id);
       if (!p) return [];
       const m = d.data();
-      return [{ participant: p.code, condition: p.condition ?? '', is_test: p.isTest, agent_mode: p.agentMode ?? 'scripted',
+      return [{ participant: p.code, condition: conditionAtRound(p, m.trial), is_test: p.isTest, agent_mode: p.agentMode ?? 'scripted',
         round: m.trial + 1, claim_id: p.trials?.[`t${m.trial}`]?.claimId ?? '', seq: m.seq, sender: m.sender,
         input_mode: m.mode ?? '', text: m.text, at: m.at?.toDate().toISOString() ?? '',
         protocol_version: p.protocolVersion ?? '', opening_side: m.openingSide ?? '', moderator_target: m.generation?.moderatorTarget ?? '',
@@ -117,7 +117,7 @@ function Dashboard() {
           <h2>모집 상태: {config.studyOpen ? '🟢 열림' : '⚪ 닫힘'}</h2>
           <p>참가자 링크: <a href={url}>{url}</a></p>
           <p>테스트 링크 (타이머 단축, 데이터 분리):{' '}
-            <a href="/?test=1&cond=neutral" target="_blank">neutral</a> · <a href="/?test=1&cond=pro_participant" target="_blank">pro_participant</a> · <a href="/?test=1&cond=pro_debater" target="_blank">pro_debater</a>
+            <a href="/?test=1" target="_blank">전체 연구 · 세 조건</a> · <a href="/?test=1&cond=neutral" target="_blank">neutral</a> · <a href="/?test=1&cond=pro_participant" target="_blank">pro_participant</a> · <a href="/?test=1&cond=pro_debater" target="_blank">pro_debater</a>
           </p>
           <p>토론 화면 바로 보기:{' '}
             <a href="/?test=1&demo=1&cond=neutral" target="_blank">neutral</a> · <a href="/?test=1&demo=1&cond=pro_participant" target="_blank">pro_participant</a> · <a href="/?test=1&demo=1&cond=pro_debater" target="_blank">pro_debater</a>
@@ -143,7 +143,7 @@ function Dashboard() {
         <Card wide>
           <h2>진행 현황</h2>
           <label className="check"><input type="checkbox" checked={includeTest} onChange={(e) => setIncludeTest(e.target.checked)} /> 테스트 데이터 포함</label>
-          <p>동의 {scoped.length}명 · 배정 {scoped.filter((p) => p.condition).length}명 · 완료 {scoped.filter((p) => p.status === 'done' && !p.exitedEarly).length}명 · 중도 이탈 {scoped.filter((p) => p.exitedEarly).length}명 · 철회 {scoped.filter((p) => p.status === 'withdrawn').length}명</p>
+          <p>동의 {scoped.length}명 · 배정 {scoped.filter((p) => p.condition || p.conditionOrder).length}명 · 완료 {scoped.filter((p) => p.status === 'done' && !p.exitedEarly).length}명 · 중도 이탈 {scoped.filter((p) => p.exitedEarly).length}명 · 철회 {scoped.filter((p) => p.status === 'withdrawn').length}명</p>
           <table>
             <thead><tr><th>조건</th><th>배정</th><th>완료</th><th>사전 정답률</th><th>평균 확신도</th><th>참 주장 노출</th><th>거짓 주장 노출</th></tr></thead>
             <tbody>

@@ -44,7 +44,7 @@ vi.mock('../src/study/voice', () => ({
   useMicLevel: () => ({ level: 0, start: state.meterStart, stop: () => {} }),
 }));
 
-const config = { studyOpen: true, contentVersion: 'test', claimIds: ['c0', 'c1', 'c2'], recruitment: { version: recruitment.version, capacity: 27 } };
+const config = { studyOpen: true, contentVersion: 'test', claimIds: ['c0', 'c1', 'c2'], recruitment: { version: recruitment.version, capacity: recruitment.defaultParticipants } };
 const surveys = {
   round: [{ id: 'pressure', text: 'I felt pressure to agree.' }],
   trust: [{ id: 'trust', text: 'I trusted the moderator.' }],
@@ -152,7 +152,7 @@ describe('typed study experience', () => {
     const number = screen.getByRole('textbox', { name: /Participant number/ });
     const age = screen.getByRole('textbox', { name: /Age in years/ });
     const next = () => screen.getByRole('button', { name: 'Continue', exact: true });
-    await type(number, '28');
+    await type(number, String(recruitment.defaultParticipants + 1));
     await type(age, '25');
     expect(next().disabled).toBe(true);
     await type(number, '1');
@@ -184,6 +184,37 @@ describe('typed study experience', () => {
     expect(state.participant).toMatchObject({ status: 'assign', claimIds: ['reserve'] });
     await act(async () => { await state.store.update({ status: 'initial', round: 1 }); });
     expect(screen.getByRole('heading', { name: 'Test claim c1.' })).toBeTruthy();
+  });
+
+  it('saves trust, communication, and the stance check after each within-subject discussion', async () => {
+    await state.store.join(config, 'text');
+    await state.store.update({
+      status: 'rounds', plannedClaimIds: config.claimIds,
+      conditionOrder: ['pro_debater', 'neutral', 'pro_participant'],
+      claimIds: ['c0'], protocolVersion: protocol.version, surveyVersion: literatureSurveys.version,
+      initial: [{ claimId: 'c0', answer: 'true', lean: null, confidence: 4, reason: '', at: Date.now() }],
+      'trials.t0': { claimId: 'c0', step: 'ratings', startedAt: Date.now(), discussionMode: 'text' },
+    });
+    await load();
+    for (let round = 0; round < 3; round++) {
+      if (round > 0) {
+        expect(screen.getByRole('heading', { name: `Test claim c${round}.` })).toBeTruthy();
+        await choose('True'); await choose('4');
+        await click(screen.getByRole('button', { name: 'Submit privately' }));
+        await act(async () => { await state.store.update({ [`trials.t${round}.step`]: 'ratings' }); });
+      }
+      await choose('4'); await continueButton();
+      expect(screen.getByRole('heading', { name: 'Your trust in the AI moderator' })).toBeTruthy();
+      await fillScales(round + 4); await continueButton();
+      expect(screen.getByRole('heading', { name: 'Quality of communication' })).toBeTruthy();
+      await fillScales(round + 3); await continueButton();
+      await choose(['The other debater’s initial position', 'Neither side', 'My initial position'][round]);
+      await continueButton();
+    }
+    expect(screen.getByRole('heading', { name: 'Before you finish' })).toBeTruthy();
+    expect(trialRows([state.participant], {}).map((r) => [r.condition, r.tias01, r.qce01, r.manipulation_check_correct])).toEqual([
+      ['pro_debater', 4, 3, true], ['neutral', 5, 4, true], ['pro_participant', 6, 5, true],
+    ]);
   });
 
   it('presents and saves the versioned 12-item trust and 11-item communication blocks after discussion', async () => {

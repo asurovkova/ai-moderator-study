@@ -19,7 +19,7 @@ const demo = isTest && params.get('demo') === '1';
 const literatureTrust = literatureSurveys.trust.map((item) => ({ ...item, low: 'Not at all', high: 'Extremely' }));
 
 export default function Study() {
-  const store = useMemo(() => createStore(isTest, forced), []);
+  const store = useMemo(() => createStore(isTest, forced, isTest && !forced && !demo && AGENT_MODE === 'live'), []);
   const [base, setBase] = useState<{ config: PublicConfig; surveys: Surveys } | null>(null);
   const [p, setP] = useState<Participant | null | undefined>(undefined);
   const [error, setError] = useState(false);
@@ -83,11 +83,11 @@ export default function Study() {
   else if (!base || p === undefined) body = <Card><p>Loading…</p></Card>;
   else if (p === null) body = <S.Consent store={store} config={base.config} mode={mode} onModeChange={(m) => void changeMode(m)} />;
   else if (p.status === 'enrollment') body = <S.Enrollment store={store} participant={p} config={base.config} prefilledNumber={params.get('participant') ?? ''} />;
-  else if (p.status === 'instructions') body = <S.Instructions store={store} mode={mode} discussionMinutes={discussionWindow && discussionWindow.durationMs / 60_000} timeline={timeline} />;
+  else if (p.status === 'instructions') body = <S.Instructions store={store} mode={mode} discussionMinutes={discussionWindow && discussionWindow.durationMs / 60_000} timeline={timeline} roundSurveys={!!p.conditionOrder} />;
   else if (p.status === 'initial') body = <S.InitialJudgment store={store} p={p} />;
   else if (p.status === 'assign') body = <S.Matching store={store} timing={timing} mode={mode} onModeChange={(m) => void changeMode(m)} />;
   else if (p.status === 'rounds') body = <Round key={p.round} store={store} p={p} surveys={base.surveys} mode={mode} paused={leaving} />;
-  else if (p.status === 'check') body = <S.ManipulationCheck store={store} />;
+  else if (p.status === 'check') body = <S.ManipulationCheck onSubmit={(v) => store.update({ manipulationCheck: v, status: 'trust' })} />;
   else if (p.status === 'trust') body = <S.SurveyPage key="trust" title="Your trust in the AI moderator"
     instructions={usesLiteratureSurveys ? 'Think about the AI moderator across all three discussions. Rate how well each statement describes your experience.' : undefined}
     items={usesLiteratureSurveys ? literatureTrust : base.surveys.trust} onSubmit={(v) => store.update({ trust: v, status: 'communication' })} />;
@@ -104,7 +104,7 @@ export default function Study() {
     <>
       {isTest && (
         <div className="testbar">
-          TEST MODE{(p?.condition ?? forced) ? ` · ${p?.condition ?? forced}` : ''}{(discussionWindow ? p?.timingMode === 'fast' : timing !== REAL_TIMING) ? ' · short timers' : ''} · {(p?.agentMode ?? (p ? 'scripted' : AGENT_MODE)) === 'live' ? 'live controlled agents' : 'scripted agents'}
+          TEST MODE{p?.conditionOrder ? ` · ${p.conditionOrder[p.round]}` : ''}{(p?.condition ?? forced) ? ` · ${p?.condition ?? forced}` : ''}{(discussionWindow ? p?.timingMode === 'fast' : timing !== REAL_TIMING) ? ' · short timers' : ''} · {(p?.agentMode ?? (p ? 'scripted' : AGENT_MODE)) === 'live' ? 'live controlled agents' : 'scripted agents'}
           <button type="button" className="link" onClick={() => void restart(false)}>Restart test</button>
           <button type="button" className="link" onClick={() => void restart(true)}>Skip to discussion</button>
         </div>
@@ -139,14 +139,16 @@ function Round({ store, p, surveys, mode, paused }: { store: ReturnType<typeof c
   const trial = p.trials[`t${p.round}`];
   const timeline = p.protocolVersion === protocol.version;
   const window = discussionTiming(p);
+  const condition = p.conditionOrder?.[p.round] ?? p.condition;
+  const trialPath = `trials.t${p.round}`;
   const factual = window !== undefined;
   const [data, setData] = useState<{ claim: Claim; closing: string } | null>(null);
   const [error, setError] = useState(false);
   useEffect(() => {
-    Promise.all([store.claim(trial.claimId), factual ? '' : store.closing(p.condition as Condition)])
+    Promise.all([store.claim(trial.claimId), factual ? '' : store.closing(condition as Condition)])
       .then(([claim, closing]) => setData({ claim, closing }))
       .catch(() => setError(true));
-  }, [store, trial.claimId, p.condition, factual]);
+  }, [store, trial.claimId, condition, factual]);
 
   if (error) return <Card><p className="error">Could not load the discussion. Please reload the page.</p></Card>;
   if (!data) return <Card><p>Loading…</p></Card>;
@@ -162,5 +164,16 @@ function Round({ store, p, surveys, mode, paused }: { store: ReturnType<typeof c
   }
   if (trial.step === 'joint') return <S.JointConclusion store={store} round={p.round} claim={data.claim} transcript={transcript} />;
   if (trial.step === 'private') return <S.PrivateJudgment store={store} round={p.round} claim={data.claim} factual={factual} timeline={timeline} transcript={timeline ? transcript : undefined} />;
+  if (trial.step === 'roundTrust') return <S.SurveyPage key="round-trust" title="Your trust in the AI moderator"
+    instructions="Think about the AI moderator in the discussion you just finished."
+    items={literatureTrust} onSubmit={(trust) => store.update({ [`${trialPath}.trust`]: trust, [`${trialPath}.step`]: 'roundCommunication' })} />;
+  if (trial.step === 'roundCommunication') return <S.SurveyPage key="round-communication" title="Quality of communication"
+    instructions="Think about your exchanges with the other debater in the discussion you just finished."
+    items={literatureSurveys.communication} onSubmit={(communication) =>
+      store.update({ [`${trialPath}.communication`]: communication, [`${trialPath}.step`]: 'roundCheck' })} />;
+  if (trial.step === 'roundCheck') return <S.ManipulationCheck inRound onSubmit={(manipulationCheck) => store.update({
+    [`${trialPath}.manipulationCheck`]: manipulationCheck, [`${trialPath}.step`]: 'done',
+    ...(p.round + 1 === ROUNDS ? { status: 'comment' } : { round: p.round + 1, status: 'initial' }),
+  })} />;
   return <S.RoundRatings store={store} p={p} round={p.round} surveys={surveys} factual={factual} timeline={timeline} />;
 }

@@ -17,13 +17,18 @@ export function blockList(n, rand = (max) => randomInt(max)) {
   return out;
 }
 
-export const recruitmentBlockSize = CONDITIONS.length * 3;
+export const recruitmentBlockSize = 18;
 
 export function recruitmentBlock(firstNumber, primary, reserve, rand = randomInt) {
-  const assignments = CONDITIONS.flatMap((condition) =>
-    primary.map((_, row) => ({
-      condition,
-      plannedClaimIds: [...primary.slice(row), ...primary.slice(0, row)],
+  const orders = CONDITIONS.flatMap((first) => {
+    const [second, third] = CONDITIONS.filter((condition) => condition !== first);
+    return [[first, second, third], [first, third, second]];
+  });
+  // Cross each stance order with three rotations of the claim-to-stance pairing.
+  const assignments = orders.flatMap((conditionOrder) =>
+    primary.map((_, offset) => ({
+      conditionOrder,
+      plannedClaimIds: conditionOrder.map((condition) => primary[(CONDITIONS.indexOf(condition) + offset) % primary.length]),
     })));
   for (let index = assignments.length - 1; index > 0; index -= 1) {
     const next = rand(index + 1);

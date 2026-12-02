@@ -132,6 +132,29 @@ describe('factual protocol and controlled mediator', () => {
     expect(upstream).toHaveBeenCalledOnce();
   });
 
+  it('uses the numbered participant’s assigned stance for each of their three rounds', async () => {
+    const ids = ['T18', 'F05', 'F13'];
+    const conditions = ['pro_debater', 'neutral', 'pro_participant'];
+    const { p, store } = fixture('neutral');
+    Object.assign(p, {
+      condition: undefined, conditionOrder: conditions, isTest: false, protocolVersion: protocol.version,
+      initial: ids.map((claimId) => ({ claimId, answer: 'true' })),
+      trials: Object.fromEntries(ids.map((claimId, trial) => [`t${trial}`, {
+        claimId, step: 'discuss', discussionOpenedAt: Date.now() - protocol.real.moderatorAtMs - 1000,
+      }])),
+    });
+    store.message.mockResolvedValue(undefined);
+    store.messages.mockImplementation(async (trial) =>
+      [message('participant', 0), message('debater', 1)].map((entry) => ({ ...entry, trial })));
+    store.claim.mockImplementation(async (id) => getClaim(id));
+    const service = createAgentService({ allowStudy: true, modelOptions: modelOptions(async () => modelResult(summaryReply)) });
+    for (let trial = 0; trial < ids.length; trial++) {
+      p.round = trial;
+      const reply = await service({ uid: 'one-numbered-participant', trial, seq: 2, store });
+      expect(reply.generation.moderatorTarget).toBe(['debater', 'neither', 'participant'][trial]);
+    }
+  });
+
   it.each(Object.keys(closings))('continues with the assigned stance when both recap attempts fail (%s)', async (condition) => {
     const upstream = vi.fn(async () => modelResult({ ...summaryReply, debaterReason: 'said the answer was true' }));
     const context = { factual: true, messages: [message('participant', 0), message('debater', 1)] };

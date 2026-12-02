@@ -67,7 +67,8 @@ service cloud.firestore {
         let plan = get(recruitmentPath(number)).data;
         return resource.data.status == 'enrollment' && request.resource.data.status == 'instructions'
           && number > 0 && plan.reservedBy == request.auth.uid && plan.version == resource.data.recruitmentVersion
-          && request.resource.data.condition == plan.condition
+          && request.resource.data.get('condition', '') == plan.get('condition', '')
+          && request.resource.data.get('conditionOrder', []) == plan.get('conditionOrder', [])
           && request.resource.data.plannedClaimIds == plan.plannedClaimIds
           && request.resource.data.order == plan.order;
       }
@@ -98,20 +99,27 @@ service cloud.firestore {
       }
       function enrollmentStateOk() {
         return !('recruitmentVersion' in resource.data)
-          || (request.resource.data.status == 'withdrawn' && !('plannedClaimIds' in request.resource.data))
+          || (request.resource.data.status == 'withdrawn' && !request.resource.data.keys().hasAny(['plannedClaimIds', 'conditionOrder']))
           || ((resource.data.status != 'enrollment' || request.resource.data.status in ['enrollment', 'debrief'])
-            && unchanged('plannedClaimIds') && unchanged('order'))
+            && unchanged('plannedClaimIds') && unchanged('conditionOrder') && unchanged('order'))
           || (resource.data.status == 'enrollment' && request.resource.data.status == 'instructions' && assignedByNumber());
       }
 
       allow get: if own();
       allow create: if own()
         && request.resource.data.isTest is bool
-        && !request.resource.data.keys().hasAny(['slot', 'condition', 'participantNumber', 'background', 'plannedClaimIds'])
+        && !request.resource.data.keys().hasAny(['slot', 'condition', 'participantNumber', 'background'])
         && (
           (request.resource.data.isTest == true && request.resource.data.status == 'instructions'
-            && !('recruitmentVersion' in request.resource.data))
+            && !('recruitmentVersion' in request.resource.data)
+            && (
+              !request.resource.data.keys().hasAny(['conditionOrder', 'plannedClaimIds'])
+              || (request.resource.data.conditionOrder is list && request.resource.data.conditionOrder.size() == 3
+                && request.resource.data.conditionOrder.hasAll(['neutral', 'pro_participant', 'pro_debater'])
+                && request.resource.data.plannedClaimIds is list && request.resource.data.plannedClaimIds.toSet().size() == 3)
+            ))
           || (request.resource.data.isTest == false && publicConfig().studyOpen == true
+            && !request.resource.data.keys().hasAny(['conditionOrder', 'plannedClaimIds'])
             && ((request.resource.data.status == 'enrollment' && request.resource.data.agentMode == 'live'
                 && request.resource.data.recruitmentVersion == publicConfig().recruitment.version
                 && publicConfig().recruitment.capacity > 0 && request.resource.data.order == [])
@@ -120,7 +128,10 @@ service cloud.firestore {
         );
       allow update: if own()
         && unchanged('isTest') && unchanged('createdAt') && unchanged('code')
-        && unchanged('recruitmentVersion') && slotOk() && conditionOk() && profileOk() && enrollmentStateOk()
+        && unchanged('recruitmentVersion')
+        && ('recruitmentVersion' in resource.data || unchanged('conditionOrder')
+          || (resource.data.isTest && request.resource.data.status == 'withdrawn' && !('conditionOrder' in request.resource.data)))
+        && slotOk() && conditionOk() && profileOk() && enrollmentStateOk()
         && (!ended(resource.data.status) || ended(request.resource.data.status));
 
       match /messages/{mid} {
